@@ -43,21 +43,31 @@ pinned in `package.json`.
 
 **Import.**
 
-1. The popup asks the active tab's content script to scrape (`grab_post`).
-2. When content tokens are enabled, the popup uploads the media as a temporary file
-   (`POST /uploads`): in "url" mode the instance downloads it from the URL, in "content"
-   mode the popup fetches it and sends the bytes.
+1. The popup asks the active tab's content script to scrape (`grab_post`). Each scraped
+   post gets an upload mode, "url" or "content", from the scraper result; the "always
+   upload as content" option forces "content".
+2. A temporary-upload token (from `POST /uploads`) is used if the post already has one.
+   In "content" mode the popup ensures one before importing, by fetching the media itself
+   and sending the bytes. In "url" mode no temporary upload happens at import time; the
+   post has a token only if an earlier Find Similar for it obtained one.
 3. The popup sends `upload_post` to the background page with `runtime.sendMessage` and
    awaits the reply, which arrives only after the whole background operation finishes.
-4. The background page creates the post (`POST /posts`), then updates tag categories and
-   pools, each in the same `try` block, and optionally shows a notification.
+4. The background page creates the post with `POST /posts`, sending `contentToken` when
+   the post has a token and otherwise `contentUrl`, which makes the instance download the
+   media itself. It then updates tag categories and pools in the same `try` block, and
+   optionally shows a notification.
 5. Progress and results reach the popup only as broadcast `runtime.sendMessage` messages
    (`set_post_upload_info`, `set_exact_post_id`) handled by a listener in
-   `src/popup/App.vue`. Nothing records them anywhere else.
+   `src/popup/App.vue`, which matches them to scraped posts by ID. Nothing records them
+   anywhere else.
 
-**Find Similar.** The popup ensures a temporary-upload token exists, calls
-`POST /posts/reverse-search` with it, and stores the result in the popup store. It runs
-entirely in the popup.
+The stored option `useContentTokens` has no consumer in the baseline source; it does not
+control any of these paths.
+
+**Find Similar.** The popup ensures a temporary-upload token exists, which in "url" mode
+asks the instance to download the URL (`POST /uploads` with `contentUrl`) and in
+"content" mode fetches and sends the bytes. It then calls `POST /posts/reverse-search`
+with the token and stores the result in the popup store. It runs entirely in the popup.
 
 Requests have no timeout. Desktop notifications after an import are off by default
 (`sendUploadNotifications: false`) and are independent of Firefox's notification
@@ -70,13 +80,17 @@ permission.
 These follow from reading the code and are to be tested by
 [T-005](TASKS.md#t-005), not treated as causes:
 
-- A result broadcast after the popup has closed or been reopened is delivered to no one,
-  and nothing restores it.
+- A result broadcast while the popup is closed has no listener. After the popup is
+  reopened, posts are scraped again with new random IDs (`ScrapedPostDetails.id`), so a
+  later broadcast about the original post reaches the listener but matches no post and is
+  dropped. Nothing restores either result.
 - A request without a timeout can leave "Uploading…" or the similarity spinner forever.
 - A failure while updating tag categories or pools, after the post was created, is shown
   as an import failure.
-- Find Similar returns without visible output in several branches (cached result, no
-  instance selected, missing per-instance data).
+- Find Similar returns without visible output when the post has no per-instance data
+  (it only logs to the console). Its other early returns are not by themselves
+  explanations: a cached result is already rendered, and missing configuration or
+  instance selection is displayed as an error.
 
 <a id="arch-permissions"></a>
 
@@ -99,9 +113,13 @@ by page CORS rules.
   `browser_specific_settings`. The version comes from `VITE_SZ_VERSION`, set by GitVersion
   in upstream CI, falling back to `package.json` (`0.0.0`).
 - `web-ext` builds, runs and signs the extension (`package.json` scripts).
-- Upstream CI (`.github/workflows/build.yaml`) builds on every push and signs with
-  upstream's two add-on IDs and Mozilla credentials. Actions are disabled in this fork
-  until `T-004` replaces it.
+- Upstream CI (`.github/workflows/build.yaml`) runs on pushes that touch `src/`,
+  `extension/`, `package.json` or `pnpm-lock.yaml`, and on manual dispatch. Every run
+  builds an unsigned package. Signing with upstream's add-on IDs and Mozilla credentials is
+  gated: the unlisted build only on `master` or a `v*` tag, the listed (AMO) build only on a
+  `v*` tag or a manual dispatch that asks for it. On this fork's `main` an ordinary push
+  would run only the unsigned build. Actions are disabled in this fork until `T-004`
+  replaces the workflow.
 
 <a id="arch-testing"></a>
 

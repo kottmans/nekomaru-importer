@@ -22,6 +22,8 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 **Phase:** 0
 **Relevant context:** DOC-001, DEC-001 to DEC-004
 **Review base:** `main@ba70f248`
+**Review record:** [reviews/T-001.md](reviews/T-001.md) — round 1 (head `942019e`):
+Changes requested
 **Risk:** Low — documentation only; no code, build or behavior change
 **Required checks:** relative links and anchors resolve; no instance details or secrets in
 the diff
@@ -150,3 +152,33 @@ independent of Firefox's notification permission).
 ### Out of scope
 
 The fix itself, which is designed after this task.
+
+---
+
+<a id="t-006"></a>
+
+## T-006 — Stop writing credentials to the console
+
+**Status:** Proposed — awaiting the maintainer's decision to schedule it
+**Owner:** Implementer
+**Phase:** 2 (independent of T-005)
+**Depends on:** T-002
+**Relevant context:** `SECURITY.md` (first known weakness); review finding F-001 in
+[reviews/T-001.md](reviews/T-001.md); AGENTS §7 (Credentials and stored data)
+**Risk:** Medium — security fix in shared message and error paths
+**Required checks:** lint, tests, build; security-focused review
+
+### Scope
+
+Remove the API token and authorization headers from everything the extension logs: the
+background page's logging of received commands, logged request errors, and any other
+console output that can contain the instance configuration.
+
+### Acceptance criteria
+
+- No console output from the popup, options or background page contains an API token or
+  an `Authorization` header value, in success and failure paths.
+- Automated tests feed synthetic token-bearing commands and failing requests through the
+  logging paths and fail if the token appears in console output.
+- Errors still identify the failing operation, endpoint and status, so diagnosis remains
+  possible.

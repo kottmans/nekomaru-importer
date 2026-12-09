@@ -14,19 +14,26 @@
 
 ## In progress
 
-- [T-001](TASKS.md#t-001) — documentation set and decisions; awaiting independent review.
+- [T-001](TASKS.md#t-001) — documentation set and decisions. Review round 1 requested
+  changes ([record](reviews/T-001.md)); corrections await the focused re-review.
 
 ## Next
 
-1. [T-002](TASKS.md#t-002) baseline lint, tests and build; `docs/DEVELOPMENT.md`.
-2. T-003 upstream triage and T-004 CI replacement.
-3. Request the independent review of the project definition (T-001).
-4. Phase 2 starts with T-005 once the Nekomaru development instance exists.
+1. Focused re-review of the T-001 corrections, after private vulnerability reporting is
+   enabled on the repository.
+2. [T-002](TASKS.md#t-002) baseline lint, tests and build; `docs/DEVELOPMENT.md`.
+3. T-003 upstream triage and T-004 CI replacement.
+4. Maintainer decision on scheduling [T-006](TASKS.md#t-006) (credentials in console output).
+5. Phase 2 starts with T-005 once the Nekomaru development instance exists.
 
 ## Current risks
 
 - **The cause of the missing feedback is unknown.** The hypotheses in ARCHITECTURE §4
   come from reading code and are untested.
+- **API tokens reach the console**: the background page logs token-bearing commands and
+  request errors (`SECURITY.md`; proposed T-006).
 - **API tokens are stored unencrypted** in extension local storage (`SECURITY.md`).
-- **Upstream CI signs with upstream's add-on IDs** if Actions were enabled before T-004.
+- **Upstream CI references upstream's add-on IDs and signing secrets.** Signing is gated
+  to `v*` tags, `master` or a manual request, but the workflow is replaced (T-004) before
+  Actions are enabled.
 - **The add-on ID is permanent** once a build is signed with it; it is undecided.

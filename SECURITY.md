@@ -26,14 +26,16 @@ media and metadata only to the instance the user selected.
 
 - Manifest permissions are as narrow as the features allow; a new permission needs a
   stated reason and a security-focused review.
-- Operation history, logs and diagnostics never contain passwords, tokens, media contents
-  or request headers.
+- Rule for new and changed code: operation history, logs and diagnostics never contain
+  passwords, tokens, media contents or request headers. **The baseline does not meet this
+  rule**; see the first weakness below.
 - Signing keys and Mozilla credentials never enter the repository or CI logs.
 
 ## Known weaknesses at the baseline
 
 | Weakness | Impact | Status |
 |---|---|---|
+| The background page writes every message it receives to the console with `console.dir` (`src/background/main.ts`). Upload and update commands carry the selected instance configuration, including its API token (`src/models/index.ts`). When a request fails without a szurubooru error response (network failure, proxy error page), the error logged with `console.error` is the axios error, whose request configuration includes the `Authorization` header, an encoding of user name and token (`src/api/index.ts`). | Anyone who can see the background page's console (for example through `about:debugging`), or a copied log or screenshot, can obtain the token. Whether Firefox keeps these console entries after the session was not verified. | Proposed fix: [T-006](docs/project/TASKS.md#t-006), pending the maintainer's decision |
 | Instance user names and API tokens are stored unencrypted in `browser.storage.local` | Anything able to read the Firefox profile can use the token. Browser extensions offer no stronger built-in store; tokens can be revoked on the instance. | Accepted upstream design; documented |
 | Host permission for all sites and a content script on every page | A defect in the extension or `neo-scraper` runs with wide reach. | Inherited; reviewed when permissions change |
 | Requests have no timeout | Operations can hang without a result. | IMPORT-001 |
@@ -42,4 +44,5 @@ media and metadata only to the instance the user selected.
 
 - No instance URL, account name, token, e-mail or Mozilla credential is committed.
 - Test fixtures are synthetic.
-- Debug output must not print configuration objects that contain tokens.
+- Debug output must not print configuration objects, commands or request errors that
+  contain tokens or authorization headers.
