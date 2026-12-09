@@ -23,16 +23,16 @@
 ## Next
 
 1. T-003 upstream triage and T-004 CI replacement.
-2. Maintainer decision on scheduling [T-006](TASKS.md#t-006) (credentials in console output).
-3. Phase 2 starts with T-005; the Nekomaru development instance exists (nekomaru T-003,
-   in review).
+2. Phase 2 starts with [T-006](TASKS.md#t-006) (no credentials in console output), which
+   the maintainer scheduled, then T-005 against the Nekomaru development instance
+   (nekomaru T-003, in review).
 
 ## Current risks
 
 - **The cause of the missing feedback is unknown.** The hypotheses in ARCHITECTURE §4
   come from reading code and are untested.
 - **API tokens reach the console**: the background page logs token-bearing commands and
-  request errors (`SECURITY.md`; proposed T-006).
+  request errors (`SECURITY.md`; fix scheduled as T-006).
 - **API tokens are stored unencrypted** in extension local storage (`SECURITY.md`).
 - **Upstream CI references upstream's add-on IDs and signing secrets.** Signing is gated
   to `v*` tags and `master`, but the workflow is replaced (T-004) before Actions are

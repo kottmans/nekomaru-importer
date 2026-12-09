@@ -67,7 +67,8 @@ the change is pushed with the maintainer's approval.
 **Status:** Proposed
 **Owner:** Researcher, then Implementer for instrumentation
 **Phase:** 2
-**Depends on:** T-002; the Nekomaru development instance (nekomaru `T-003`)
+**Depends on:** T-002; T-006 (so that tracing the console exposes no token); the Nekomaru
+development instance (nekomaru `T-003`)
 **Relevant context:** REQ-010 to REQ-018; ARCHITECTURE §3–§4; upstream issue #50
 **Risk:** Medium — no fix until the cause is reproduced
 
@@ -97,9 +98,9 @@ The fix itself, which is designed after this task.
 
 ## T-006 — Stop writing credentials to the console
 
-**Status:** Proposed — awaiting the maintainer's decision to schedule it
+**Status:** Ready — scheduled by the maintainer on 2026-12-09, to be done before T-005
 **Owner:** Implementer
-**Phase:** 2 (independent of T-005)
+**Phase:** 2 (first task of the phase)
 **Depends on:** T-002
 **Relevant context:** `SECURITY.md` (first known weakness); review finding F-001 in
 [reviews/T-001.md](reviews/T-001.md); AGENTS §7 (Credentials and stored data)
