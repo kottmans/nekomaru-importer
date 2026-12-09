@@ -137,3 +137,47 @@ which affects only the manual formatter, not the build, lint, tests or manifest
 
 **Not fixed, by scope:** the failing placeholder test, the `web-ext lint` warnings and the
 missing data-collection declaration are recorded as known gaps.
+
+---
+
+<a id="t-003"></a>
+
+## T-003 — Triage upstream issues and pull requests at the baseline
+
+**Status:** Complete
+**Completed:** 2026-12-09
+**Owner:** Researcher
+**Phase:** 0
+**Relevant context:** DEC-004; `docs/UPSTREAM.md`
+**Risk:** Low — documentation; proposals only
+
+### Acceptance criteria
+
+- Every open issue (17) and pull request (1) in `neobooru/SzuruChrome` at the baseline has
+  a register entry with a disposition and evidence.
+- Entries that belong to `neo-scraper` rather than the extension are identified.
+- Proposed tasks are listed for the maintainer's decision; none is created without it.
+
+### Closure — 2026-12-09
+
+**Outcome:** All 17 open issues and the 1 open pull request have a register entry in
+[UPSTREAM](../UPSTREAM.md#register), with a disposition and the evidence or reason for it:
+2 owned by existing fork work (#50 by IMPORT-001, #43 by T-004), 1 fixed at the baseline
+(#60), 3 belonging to `neo-scraper` (#52, #61, #71), 3 to watch (#3, #69, PR #57) and 9
+feature requests.
+
+**Method:** the open lists were read from GitHub on 2026-12-09; none was opened or closed
+after the baseline, so the set equals the set at `ba70f248`. Each claim was checked against
+the baseline source and, for scraping behavior, against the pinned `neo-scraper` 0.11.1
+package (the latest release). Nothing was run against the live sites, so entries about
+site behavior say "unverified" where the code alone cannot settle them.
+
+**Proposed tasks:** none. No item is both a confirmed defect in the extension and outside
+existing work. PR #57 (popup links in private windows, #3) is recorded as an input to the
+IMPORT-001 fix design, which reworks the same result links.
+
+**Register vocabulary:** the dispositions **Proposed**, **Feature** and **Support** were
+added so that a feature request or a question is not recorded as a declined item; a
+decline is the maintainer's decision.
+
+**Review:** none required; the task changed documentation only (TESTING §7).

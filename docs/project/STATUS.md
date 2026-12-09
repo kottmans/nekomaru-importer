@@ -19,13 +19,15 @@
 - [T-002](COMPLETED_TASKS.md#t-002) — baseline recorded: lint, build and `web-ext lint`
   pass, the build loads in Firefox, and upstream's placeholder test suite fails;
   `docs/DEVELOPMENT.md` added.
+- [T-003](COMPLETED_TASKS.md#t-003) — all 17 open upstream issues and the 1 open pull request
+  triaged into the [register](../UPSTREAM.md#register); no new task proposed.
 
 ## Next
 
-1. T-003 upstream triage and T-004 CI replacement.
+1. T-004 CI replacement.
 2. Phase 2 starts with [T-006](TASKS.md#t-006) (no credentials in console output), which
    the maintainer scheduled, then T-005 against the Nekomaru development instance
-   (nekomaru T-003, in review).
+   (nekomaru T-003, complete).
 
 ## Current risks
 

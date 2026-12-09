@@ -13,25 +13,6 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## Phase 0 — Repository and environment setup
 
-<a id="t-003"></a>
-
-## T-003 — Triage upstream issues and pull requests at the baseline
-
-**Status:** Ready
-**Owner:** Researcher
-**Phase:** 0
-**Relevant context:** DEC-004; `docs/UPSTREAM.md`
-**Risk:** Low — documentation; proposals only
-
-### Acceptance criteria
-
-- Every open issue (17) and pull request (1) in `neobooru/SzuruChrome` at the baseline has
-  a register entry with a disposition and evidence.
-- Entries that belong to `neo-scraper` rather than the extension are identified.
-- Proposed tasks are listed for the maintainer's decision; none is created without it.
-
----
-
 <a id="t-004"></a>
 
 ## T-004 — Replace the upstream CI workflow and enable Actions
@@ -40,7 +21,7 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 **Owner:** Implementer
 **Phase:** 0
 **Depends on:** T-002
-**Relevant context:** ARCHITECTURE §6; DEC-001
+**Relevant context:** ARCHITECTURE §6; DEC-001; REQ-033; upstream issue #43
 **Risk:** Medium — the upstream workflow signs with upstream's add-on IDs and credentials
 **Required checks:** workflow syntax check; one successful run on the fork after enabling
 

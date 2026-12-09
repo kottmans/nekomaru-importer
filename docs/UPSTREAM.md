@@ -53,13 +53,55 @@ containing no fork-specific change such as the add-on ID.
 
 ## Issue and pull-request register
 
-Dispositions: **Fix in fork** (a task owns it) · **Adopt PR** · **Fixed at baseline** ·
-**Not applicable** · **Watch** · **Declined** · **neo-scraper** (belongs to the scraping
-library).
+Dispositions: **Fix in fork** (an existing task owns it) · **Proposed** (a task is proposed
+for the maintainer's decision) · **Fixed at baseline** · **Not applicable** · **Watch**
+(real or plausible, below the bar for a task; revisit at a sync or when the area is
+worked on) · **Feature** (an enhancement request; not planned unless the maintainer
+chooses it) · **Support** (a question or local problem; no defect shown) · **Declined**
+(the maintainer decided against it) · **neo-scraper** (belongs to the scraping library,
+not the extension).
 
-A full triage of the 17 open issues and 1 open pull request at the baseline is
-[T-003](project/TASKS.md#t-003). Entries already evaluated:
+**Triage at the baseline** ([T-003](project/COMPLETED_TASKS.md#t-003), 2026-12-09): all 17 open
+issues and the 1 open pull request, checked against `ba70f248` and the `neo-scraper`
+version its lockfile pins (0.11.1, the latest release). No item was opened or closed
+upstream between the baseline and the triage. Claims about site behavior were checked
+against the scraper code only, not against the live sites.
+
+| Disposition | Count |
+|---|---|
+| Fix in fork | 2 |
+| Fixed at baseline | 1 |
+| neo-scraper | 3 |
+| Watch | 3 |
+| Feature | 9 |
+
+No new task is proposed. The pull request (#57) is an input to the IMPORT-001 fix design,
+which reworks the same result links.
+
+### Issues
 
 | Upstream | Title | Disposition | Evidence and reason |
 |---|---|---|---|
+| [#3](https://github.com/neobooru/SzuruChrome/issues/3) | Bug: When clicking on a (popup) link in an icognito window it opens in a normal window | Watch | Popup links open through `<base target="_blank">` (`src/popup/index.html`); the private-window behavior is unverified. Affects only private browsing. The result links are reworked under IMPORT-001, which can open them in the popup's own window (see PR #57). |
+| [#14](https://github.com/neobooru/SzuruChrome/issues/14) | Feature: Manually specify imageUrl (for when the tool can't correctly guess which element you want to upload) | Feature | The popup edits rating, source, tags and pools, but not the content URL (`src/popup/pages/PopupMain.vue`). |
+| [#18](https://github.com/neobooru/SzuruChrome/issues/18) | Feature: Pool Support | Feature | Adding a post to existing or new pools exists (`src/components/PoolInput.vue`, `createPool` in `src/api/index.ts`); importing a whole pool from a site's pool page does not. |
+| [#21](https://github.com/neobooru/SzuruChrome/issues/21) | Feature: Pixiv's Ugoira support | Feature | szurubooru has no ugoira type, so support needs conversion to a video format, in the extension or the server. Same request as #53. |
+| [#26](https://github.com/neobooru/SzuruChrome/issues/26) | Feature: Lookup source with saucenao.com | Feature | Would send viewed images to a third-party service, a new recipient of browsing data that needs a maintainer decision. Upstream rated it low priority. |
+| [#36](https://github.com/neobooru/SzuruChrome/issues/36) | Feature: Mass Import | Feature | Importing several selected tabs at once would need a tab context-menu entry, and with it a manifest permission the extension does not have today (`src/manifest.ts`; NFR-004). |
+| [#43](https://github.com/neobooru/SzuruChrome/issues/43) | Release version 1.0 and improve automatic versioning | Fix in fork — T-004 | Automatic, versioned builds are a fork requirement (REQ-033); T-004 decides the version source. Upstream's 1.0 milestone and artifact hosting do not apply. |
+| [#46](https://github.com/neobooru/SzuruChrome/issues/46) | Consider creating a unique icon | Feature | The extension uses szurubooru's icon. The first release puts reliability before rebranding (REQ-034); a later icon can follow Nekomaru's visual identity. |
 | [#50](https://github.com/neobooru/SzuruChrome/issues/50) | Upload feedback stops working randomly on Firefox | Fix in fork — IMPORT-001 (T-005 onward) | Matches the observed symptoms. The upstream maintainer suspected a slow server and had seen "Uploading…" never change; no cause was established. |
+| [#52](https://github.com/neobooru/SzuruChrome/issues/52) | Extension only detects first image in "manga" type of posts on Pixiv. | neo-scraper | The Pixiv engine collects only the image links present in the page (`dist/engines/Pixiv.js` in 0.11.1); pages Pixiv has not loaded yet are missed. Unverified on the live site. The popup already handles several images per page. |
+| [#53](https://github.com/neobooru/SzuruChrome/issues/53) | Feature request: Automatic conversion of "ugoira" (animated images) Pixiv posts into GIF/WEBM/etc. files. | Feature | Same request as #21. |
+| [#60](https://github.com/neobooru/SzuruChrome/issues/60) | Feature request: Select unsafe when the artwork has R-18 tag on Pixiv | Fixed at baseline | The pinned scraper sets the rating to unsafe when the page links the R-18 tag (`dist/engines/Pixiv.js` in 0.11.1), and the popup uses the scraped rating (`ScrapedPostDetails` in `src/models/index.ts`). Not verified on the live site. |
+| [#61](https://github.com/neobooru/SzuruChrome/issues/61) | Feature request: Bluesky support. | neo-scraper | Basic support exists. When no full-size image is open, the Bluesky engine takes any feed image on the page (`dist/engines/Bluesky.js` in 0.11.1), which matches the report of the timeline's first image being picked. |
+| [#65](https://github.com/neobooru/SzuruChrome/issues/65) | Feature request: Automatic categorization of tags on import | Feature | Partly present since 2021 (`73c0d3f`): after upload, new tags get the scraped category when the instance has a category of the same name (`src/background/main.ts`). Configurable category mapping is not implemented. |
+| [#69](https://github.com/neobooru/SzuruChrome/issues/69) | Input fields are getting hidden behind keyboard on Android | Watch | The manifest declares Firefox for Android (`gecko_android` in `src/manifest.ts`); the layout problem is unverified. Desktop Firefox is the fork's primary target (REQ-002). |
+| [#70](https://github.com/neobooru/SzuruChrome/issues/70) | Feature Request: Add customizable hotkeys to quickly save images | Feature | Would add a `commands` manifest entry (NFR-004) and an import path that does not open the popup. |
+| [#71](https://github.com/neobooru/SzuruChrome/issues/71) | e621 doesn't import tags | neo-scraper | The e621 engine reads tags from the page's tag list (`dist/engines/e621.js` in 0.11.1). The report says only the fallback engine ran; the upstream maintainer could not reproduce it on 2026-08-18, the day 0.11.1 was published. Unverified. |
+
+### Pull requests
+
+| Upstream | Title | Disposition | Evidence and reason |
+|---|---|---|---|
+| [PR #57](https://github.com/neobooru/SzuruChrome/pull/57) | Fix hyperlinks by opening a new tab in background using browser.tabs | Watch | Addresses #3 by opening result links with `browser.tabs.create` in the background; one file, +13/−6, mergeable. One link lacks `@click.prevent`, and background tabs change current behavior. Considered in the IMPORT-001 fix design, which reworks these links. |
