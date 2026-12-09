@@ -56,8 +56,8 @@ containing no fork-specific change such as the add-on ID.
 Dispositions: **Fix in fork** (an existing task owns it) · **Proposed** (a task is proposed
 for the maintainer's decision) · **Fixed at baseline** · **Not applicable** · **Watch**
 (real or plausible, below the bar for a task; revisit at a sync or when the area is
-worked on) · **Feature** (an enhancement request; not planned unless the maintainer
-chooses it) · **Support** (a question or local problem; no defect shown) · **Declined**
+worked on) · **Feature** (an enhancement request; see
+[Feature candidates](#feature-candidates)) · **Support** (a question or local problem; no defect shown) · **Declined**
 (the maintainer decided against it) · **neo-scraper** (belongs to the scraping library,
 not the extension).
 
@@ -77,6 +77,26 @@ against the scraper code only, not against the live sites.
 
 No new task is proposed. The pull request (#57) is an input to the IMPORT-001 fix design,
 which reworks the same result links.
+
+<a id="feature-candidates"></a>
+
+### Feature candidates
+
+The 9 feature requests are candidates for later improvements. None is planned; a chosen
+candidate becomes a requirement and a phase in the plan. The first release puts
+reliability first (REQ-034).
+
+- **Strongest:** choosing or correcting the image to import (#14), which also works
+  around scraper misses such as #52 and #61; configurable mapping of scraped tag
+  categories (#65), which overlaps Nekomaru's Phase 4 metadata mapping.
+- **Useful, with a permission review (NFR-004):** importing several selected tabs at once
+  (#36) and keyboard shortcuts for importing (#70).
+- **Later:** importing a whole pool from a site's pool page (#18); an icon of the
+  fork's own, following Nekomaru's visual identity (#46).
+- **Depends on the server:** ugoira animations (#21, #53) need conversion to a format
+  szurubooru supports.
+- **Needs a maintainer decision:** reverse search through SauceNAO (#26) sends viewed
+  images to a third party.
 
 ### Issues
 
