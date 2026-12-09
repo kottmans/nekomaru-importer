@@ -5,47 +5,13 @@
 **Last updated:** 2026-12-09
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
-Closed tasks move to `COMPLETED_TASKS.md` in the same update that closes them (created
-when the first task closes). Statuses: Proposed · Ready · In Progress · Blocked · In
+Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
+them. Statuses: Proposed · Ready · In Progress · Blocked · In
 Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-policy).
 
 ---
 
 ## Phase 0 — Repository and environment setup
-
-<a id="t-001"></a>
-
-## T-001 — Adopt the documentation convention and record the fork baseline
-
-**Status:** In Review
-**Owner:** Planner
-**Phase:** 0
-**Relevant context:** DOC-001, DEC-001 to DEC-004
-**Review base:** `main@ba70f248`
-**Review record:** [reviews/T-001.md](reviews/T-001.md) — round 1 (head `942019e`):
-Changes requested
-**Risk:** Low — documentation only; no code, build or behavior change
-**Required checks:** relative links and anchors resolve; no instance details or secrets in
-the diff
-
-### Scope
-
-Create AGENTS, README, SECURITY, `docs/UPSTREAM.md` and the `docs/project/` set; record
-the adoption, fork and baseline decisions; ignore handoff files.
-
-### Acceptance criteria
-
-- A fresh session can find the purpose, current phase, next task, canonical sources,
-  role boundaries, required checks and Git rules from the repository alone.
-- No upstream-owned file other than `README.md` and `.gitignore` changes.
-- The diff contains no instance host name, domain, account, e-mail or credential.
-- An independent review of the project definition records no open blocking finding.
-
-### Out of scope
-
-Code, manifest, build or CI changes.
-
----
 
 <a id="t-002"></a>
 

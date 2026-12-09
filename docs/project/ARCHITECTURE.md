@@ -45,7 +45,8 @@ pinned in `package.json`.
 
 1. The popup asks the active tab's content script to scrape (`grab_post`). Each scraped
    post gets an upload mode, "url" or "content", from the scraper result; the "always
-   upload as content" option forces "content".
+   upload as content" option forces "content" for every result except the fallback entry
+   named "Upload as URL".
 2. A temporary-upload token (from `POST /uploads`) is used if the post already has one.
    In "content" mode the popup ensures one before importing, by fetching the media itself
    and sending the bytes. In "url" mode no temporary upload happens at import time; the
@@ -113,13 +114,14 @@ by page CORS rules.
   `browser_specific_settings`. The version comes from `VITE_SZ_VERSION`, set by GitVersion
   in upstream CI, falling back to `package.json` (`0.0.0`).
 - `web-ext` builds, runs and signs the extension (`package.json` scripts).
-- Upstream CI (`.github/workflows/build.yaml`) runs on pushes that touch `src/`,
-  `extension/`, `package.json` or `pnpm-lock.yaml`, and on manual dispatch. Every run
-  builds an unsigned package. Signing with upstream's add-on IDs and Mozilla credentials is
-  gated: the unlisted build only on `master` or a `v*` tag, the listed (AMO) build only on a
-  `v*` tag or a manual dispatch that asks for it. On this fork's `main` an ordinary push
-  would run only the unsigned build. Actions are disabled in this fork until `T-004`
-  replaces the workflow.
+- Upstream CI (`.github/workflows/build.yaml`) runs on branch pushes that touch `src/`,
+  `extension/`, `package.json` or `pnpm-lock.yaml`, on any tag push (GitHub does not apply
+  path filters to tags), and on manual dispatch. Every run builds an unsigned package.
+  Signing with upstream's add-on IDs and Mozilla credentials is gated: the unlisted build
+  runs only on `master` or a `v*` tag; the listed (AMO) build runs on a `v*` tag, and its
+  intended manual-dispatch arm compares the string input to a Boolean, so as written it
+  does not match. On this fork's `main` an ordinary push would run only the unsigned build.
+  Actions are disabled in this fork until `T-004` replaces the workflow.
 
 <a id="arch-testing"></a>
 

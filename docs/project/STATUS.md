@@ -12,15 +12,14 @@
   disabled.
 - `main` started at `ba70f248`, upstream tag `v0.14.1` ([DEC-002](DECISIONS.md#dec-002)).
 
-## In progress
+## Completed
 
-- [T-001](TASKS.md#t-001) — documentation set and decisions. Review round 1 requested
-  changes ([record](reviews/T-001.md)); corrections await the focused re-review.
+- [T-001](COMPLETED_TASKS.md#t-001) — documentation convention adopted and fork baseline
+  recorded; independent review approved on round 2 ([record](reviews/T-001.md)).
 
 ## Next
 
-1. Focused re-review of the T-001 corrections, after private vulnerability reporting is
-   enabled on the repository.
+1. Push the reviewed commits once the maintainer approves.
 2. [T-002](TASKS.md#t-002) baseline lint, tests and build; `docs/DEVELOPMENT.md`.
 3. T-003 upstream triage and T-004 CI replacement.
 4. Maintainer decision on scheduling [T-006](TASKS.md#t-006) (credentials in console output).
@@ -34,6 +33,6 @@
   request errors (`SECURITY.md`; proposed T-006).
 - **API tokens are stored unencrypted** in extension local storage (`SECURITY.md`).
 - **Upstream CI references upstream's add-on IDs and signing secrets.** Signing is gated
-  to `v*` tags, `master` or a manual request, but the workflow is replaced (T-004) before
-  Actions are enabled.
+  to `v*` tags and `master`, but the workflow is replaced (T-004) before Actions are
+  enabled.
 - **The add-on ID is permanent** once a build is signed with it; it is undecided.
