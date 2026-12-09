@@ -24,14 +24,14 @@ reproduced yet. Planned, not implemented:
 
 ## Installing
 
-There is no signed release yet. To try a development build, see `docs/DEVELOPMENT.md`
-(task T-002); upstream's build steps are `pnpm install` and `pnpm build`, then load
-`extension/` as a temporary add-on in `about:debugging`.
+There is no signed release yet. To build the extension and load it temporarily in
+Firefox, see [DEVELOPMENT](docs/DEVELOPMENT.md).
 
 ## Documentation
 
 | Question | Where |
 |---|---|
+| How do I build and change it? | [Development](docs/DEVELOPMENT.md) |
 | What must it do? | [Requirements](docs/project/REQUIREMENTS.md) |
 | How is it built? | [Architecture](docs/project/ARCHITECTURE.md) |
 | Why was it built this way? | [Decisions](docs/project/DECISIONS.md) |

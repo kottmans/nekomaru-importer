@@ -13,34 +13,6 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## Phase 0 — Repository and environment setup
 
-<a id="t-002"></a>
-
-## T-002 — Record the unmodified baseline and document local development
-
-**Status:** Ready
-**Owner:** Implementer
-**Phase:** 0
-**Depends on:** T-001 committed
-**Relevant context:** ARCHITECTURE §6–§7; TESTING §2
-**Risk:** Low — no source change
-**Required checks:** the commands below, on the baseline tree
-
-### Scope
-
-On `ba70f248`, without modification: install dependencies from the lockfile with the
-pnpm major version upstream CI uses; run lint, tests, the production build and
-`web-ext lint`; load the build in a temporary Firefox profile with `web-ext run`. Record
-tool versions, commands, results and failures. Create `docs/DEVELOPMENT.md`.
-
-### Acceptance criteria
-
-- TESTING records the verified commands and baseline results; every failure is a known
-  gap, not fixed in passing (the test importing a missing `Logo.vue` is expected to fail).
-- `docs/DEVELOPMENT.md` lets a new contributor build and load the extension.
-- The temporary profile is discarded; the maintainer's Firefox profile is untouched.
-
----
-
 <a id="t-003"></a>
 
 ## T-003 — Triage upstream issues and pull requests at the baseline

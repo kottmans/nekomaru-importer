@@ -44,7 +44,7 @@ heading instead of reading every document. Expand when the task or the evidence 
 | Review records | `docs/project/REVIEWS.md` and `docs/project/reviews/` (created with the first formal review) |
 | Upstream baseline, sync procedure, upstream issue register | `docs/UPSTREAM.md` |
 | Security policy and known weaknesses | `SECURITY.md` |
-| Setup and commands | `docs/DEVELOPMENT.md` (created by `T-002`) |
+| Setup and commands | `docs/DEVELOPMENT.md` |
 | Manifest, permissions and add-on ID | `src/manifest.ts` (generated into `extension/manifest.json` at build) |
 | Dependencies | `package.json` and `pnpm-lock.yaml` |
 

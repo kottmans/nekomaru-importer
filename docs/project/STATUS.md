@@ -16,14 +16,16 @@
 
 - [T-001](COMPLETED_TASKS.md#t-001) — documentation convention adopted and fork baseline
   recorded; independent review approved on round 2 ([record](reviews/T-001.md)).
+- [T-002](COMPLETED_TASKS.md#t-002) — baseline recorded: lint, build and `web-ext lint`
+  pass, the build loads in Firefox, and upstream's placeholder test suite fails;
+  `docs/DEVELOPMENT.md` added.
 
 ## Next
 
-1. Push the reviewed commits once the maintainer approves.
-2. [T-002](TASKS.md#t-002) baseline lint, tests and build; `docs/DEVELOPMENT.md`.
-3. T-003 upstream triage and T-004 CI replacement.
-4. Maintainer decision on scheduling [T-006](TASKS.md#t-006) (credentials in console output).
-5. Phase 2 starts with T-005 once the Nekomaru development instance exists.
+1. T-003 upstream triage and T-004 CI replacement.
+2. Maintainer decision on scheduling [T-006](TASKS.md#t-006) (credentials in console output).
+3. Phase 2 starts with T-005; the Nekomaru development instance exists (nekomaru T-003,
+   in review).
 
 ## Current risks
 

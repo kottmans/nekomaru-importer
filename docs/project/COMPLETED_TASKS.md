@@ -73,3 +73,67 @@ checks passed. No runtime checks apply to this documentation-only task.
 
 **Limits carried forward:** whether Firefox retains background-page console entries is
 unverified; the hypotheses in ARCHITECTURE §4 are untested until T-005.
+
+---
+
+<a id="t-002"></a>
+
+## T-002 — Record the unmodified baseline and document local development
+
+**Status:** Complete
+**Completed:** 2026-12-09
+**Owner:** Implementer
+**Phase:** 0
+**Depends on:** T-001 committed
+**Relevant context:** ARCHITECTURE §6–§7; TESTING §2
+**Risk:** Low — no source change
+**Required checks:** the commands below, on the baseline tree
+
+### Scope
+
+On `ba70f248`, without modification: install dependencies from the lockfile with the
+pnpm major version upstream CI uses; run lint, tests, the production build and
+`web-ext lint`; load the build in a temporary Firefox profile with `web-ext run`. Record
+tool versions, commands, results and failures. Create `docs/DEVELOPMENT.md`.
+
+### Acceptance criteria
+
+- TESTING records the verified commands and baseline results; every failure is a known
+  gap, not fixed in passing (the test importing a missing `Logo.vue` is expected to fail).
+- `docs/DEVELOPMENT.md` lets a new contributor build and load the extension.
+- The temporary profile is discarded; the maintainer's Firefox profile is untouched.
+
+### Closure — 2026-12-09
+
+**Outcome:** Dependencies install from the lockfile; lint, build and `web-ext lint` pass;
+the build loads in Firefox; the upstream test suite fails on its broken placeholder test.
+`docs/DEVELOPMENT.md` documents setup and commands. The formatting question is settled:
+`.prettierignore` excludes the project documentation (TESTING §8).
+
+**Environment:** development workstation, Fedora, Node.js 24.22.3, pnpm 12.28.0 (installed
+for the user under `~/.local`), Firefox 161. Tree identical to `ba70f248` apart from
+documentation.
+
+```text
+pnpm install --frozen-lockfile: 751 packages; lockfile passes pnpm's supply-chain checks;
+  5 dependencies built (@parcel/watcher, esbuild and others)
+pnpm lint (eslint 8.57.1): exit 0
+pnpm test (vitest 1.6.1): starts watch mode and does not exit
+CI=true pnpm test: exit 1; tests/demo.spec.ts passed (1 test);
+  components/__tests__/Logo.test.ts failed: cannot resolve "../Logo.vue"
+pnpm build: exit 0; extension/manifest.json version 0.0.0, manifest_version 2, no add-on ID
+pnpm extlint (web-ext 8.10.0): exit 0; 0 errors, 12 warnings
+  (UNSAFE_VAR_ASSIGNMENT x9, ICON_SIZE_INVALID x2, DANGEROUS_EVAL x1),
+  1 notice (MISSING_DATA_COLLECTION_PERMISSIONS)
+web-ext run, headless temporary profile: "Installed .../extension as a temporary add-on";
+  stopped after 60 s; the leftover temporary profile was deleted
+prettier 3.9.6 --check . before .prettierignore: 11 documentation files plus
+  pnpm-lock.yaml and pnpm-workspace.yaml; after: only the two pnpm files
+```
+
+**Review:** none required. The task changed documentation and added `.prettierignore`,
+which affects only the manual formatter, not the build, lint, tests or manifest
+(TESTING §7).
+
+**Not fixed, by scope:** the failing placeholder test, the `web-ext lint` warnings and the
+missing data-collection declaration are recorded as known gaps.

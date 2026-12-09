@@ -27,16 +27,20 @@ reported as not run, never as passed.
 ## 2. Commands
 
 From the repository root, using the scripts in `package.json`. Verified results at the
-baseline are recorded by [T-002](TASKS.md#t-002).
+baseline are recorded with [T-002](COMPLETED_TASKS.md#t-002); setup is in
+[DEVELOPMENT](../DEVELOPMENT.md).
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm lint          # eslint
-pnpm test          # vitest
+CI=true pnpm test  # vitest, one run (plain `pnpm test` starts watch mode)
 pnpm build         # production build into extension/
 pnpm extlint       # web-ext lint on extension/
 pnpm start:firefox # web-ext run: temporary profile, discarded on exit
+pnpm exec prettier --check .   # formatting of code; documentation is excluded
 ```
+
+Unattended load check (headless, no window): see DEVELOPMENT, Loading the extension.
 
 <a id="test-conventions"></a>
 
@@ -139,17 +143,28 @@ acceptance is recorded separately and only when it occurred.
 ## 8. Captured evidence
 
 Captured command output and transcripts use plain `text` fences and are never reformatted.
-Prettier (`pnpm pretty`) formats Markdown in this repository; it must not be run over files
-containing captured evidence until a narrow ignore control is in place and verified.
+`.prettierignore` excludes the project documentation (AGENTS, README, SECURITY,
+`docs/UPSTREAM.md`, `docs/DEVELOPMENT.md` and `docs/project/`, including reviewer-owned
+review records) from prettier; source code and every other file stay under it. New
+documentation files are added to `.prettierignore` in the change that creates them.
+
+Verified 2026-12-09 with prettier 3.9.6 (T-002): with the exclusion, `prettier --check .`
+flags only upstream's `pnpm-lock.yaml` and `pnpm-workspace.yaml`; a deliberately
+misformatted TypeScript file is still flagged; an excluded document is skipped even when
+named explicitly.
 
 <a id="known-gaps"></a>
 
 ## 9. Known gaps
 
-- At the baseline there are no meaningful tests: a placeholder, and a component test that
-  imports a missing `Logo.vue`.
+- At the baseline there are no meaningful tests: a placeholder that passes, and a
+  component test that imports a missing `Logo.vue` and fails, so `CI=true pnpm test` exits
+  non-zero (1 file failed, 1 test passed).
+- `web-ext lint` at the baseline: 0 errors, 12 warnings (9 unsafe `innerHTML`
+  assignments, 2 icon sizes, 1 use of eval) and 1 notice: the manifest lacks the
+  `data_collection_permissions` declaration Mozilla expects for new extensions, needed
+  before signing (Phase 5).
+- prettier flags upstream's `pnpm-lock.yaml` and `pnpm-workspace.yaml`; they are left as
+  upstream has them.
 - No test exercises messaging, background operations or the API client.
 - No CI runs on the fork until T-004.
-- The repository's prettier configuration would reformat the Markdown under `docs/` and
-  the root documents if `pnpm pretty` is run; whether they follow prettier or are excluded
-  is settled in T-002.

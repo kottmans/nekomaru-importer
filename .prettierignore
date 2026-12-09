@@ -1,0 +1,9 @@
+# Project documentation follows the documentation convention's Markdown style, and review
+# records under docs/project/reviews/ are reviewer-owned evidence: prettier does not
+# reformat them. Source code and other files stay under prettier (docs/project/TESTING.md §8).
+AGENTS.md
+README.md
+SECURITY.md
+docs/UPSTREAM.md
+docs/DEVELOPMENT.md
+docs/project/
