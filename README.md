@@ -1,39 +1,48 @@
-# SzuruChrome
+# Nekomaru Importer
 
-Chrome/Firefox extension which can import media from various sites into a [szurubooru](https://github.com/rr-/szurubooru) instance.
+A Firefox extension that imports media from the page you are viewing into a
+[szurubooru](https://github.com/rr-/szurubooru) instance. It finds the media and its
+tags, tells you whether the instance already has the file or similar ones, and creates the
+post. It is a fork of [SzuruChrome](https://github.com/neobooru/SzuruChrome) and works with
+any szurubooru instance, including [Nekomaru](https://github.com/kottmans/nekomaru).
 
-![Screenshot](./docs/screenshots/Default%20-%20Existing%20post%20found.png)
+## Status
 
-## Installation
+**Early setup. The extension currently behaves exactly like upstream SzuruChrome v0.14.1.**
+The work so far is documentation and a recorded baseline. Current state and active work:
+[STATUS](docs/project/STATUS.md).
 
-### Firefox
+The goal of the first release is reliability. In upstream 0.14.1, imports succeed but the
+confirmation, duplicate warning or similarity results often fail to appear (upstream issue
+[#50](https://github.com/neobooru/SzuruChrome/issues/50)). The cause has not been
+reproduced yet. Planned, not implemented:
 
-I am experimenting with publishing the extension to Firefox Add-ons. You can find it [here](https://addons.mozilla.org/en-US/firefox/addon/szuruchrome/). This version will automatically update.
+- Every import and similarity search ends in visible feedback: success with a link,
+  duplicate with a link, no results, an actionable error, or "outcome unknown".
+- Results survive closing and reopening the popup.
+- A signed build installable in standard Firefox beside upstream SzuruChrome.
 
-You can also download the .xpi from the [release tab](https://github.com/neobooru/SzuruChrome/releases) and manually install it. This version will not automatically update.
+## Installing
 
-Both versions can be installed side by side, as they do not affect each other. This also means that you need to configure both of them independently.
+There is no signed release yet. To try a development build, see `docs/DEVELOPMENT.md`
+(task T-002); upstream's build steps are `pnpm install` and `pnpm build`, then load
+`extension/` as a temporary add-on in `about:debugging`.
 
-### Chrome
+## Documentation
 
-I can't create a valid .crx file, which means that you'll have to use [Chrome's "Load unpacked extension"](https://developer.chrome.com/docs/extensions/mv3/getstarted/#unpacked) feature.
-You can download a .zip containing the needed files from the [release tab](https://github.com/neobooru/SzuruChrome/releases). Check [this Stack Overflow answer](https://stackoverflow.com/a/38011386) if you want to get rid of the developer extension popup.
+| Question | Where |
+|---|---|
+| What must it do? | [Requirements](docs/project/REQUIREMENTS.md) |
+| How is it built? | [Architecture](docs/project/ARCHITECTURE.md) |
+| Why was it built this way? | [Decisions](docs/project/DECISIONS.md) |
+| What is underway? | [Status](docs/project/STATUS.md), [tasks](docs/project/TASKS.md), [plan](docs/project/IMPLEMENTATION_PLAN.md) |
+| How is it tested and reviewed? | [Testing](docs/project/TESTING.md) |
+| How does it relate to upstream? | [Upstream](docs/UPSTREAM.md) |
+| How do I report a vulnerability? | [Security](SECURITY.md) |
 
-## Build/debug
+Upstream's design images and screenshots remain in `docs/design/` and `docs/screenshots/`.
 
-```sh
-# Install node modules
-pnpm install
+## License and credits
 
-# Live dev build (watch)
-pnpm dev
-
-# Production build
-pnpm build
-```
-
-After this you can load them in your browser.  
-Chrome: `chrome://extensions/` → "Load unpacked" → Select `./dist` folder  
-Firefox: `about:debugging` → "Load Temporary Add-on..." → Select any file in the `./dist` folder (it will load all files)
-
-See [the developer notes](https://github.com/neobooru/SzuruChrome/wiki/Developer-notes) for more information.
+Based on SzuruChrome, © 2019 neobooru, under the [MIT License](LICENSE). Changes in this
+fork are by Sean Kottman and are released under the same license.

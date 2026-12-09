@@ -1,0 +1,206 @@
+# DECISIONS.md — Nekomaru Importer
+
+**Purpose:** Durable product and technical decisions, with their reasons.
+**Owner:** Planner · **Maintainer:** Sean Kottman
+**Last updated:** 2026-12-09
+**Update when:** A qualifying decision is accepted, amended, rejected or superseded.
+
+Entries are dated records. Amend one with a new dated subsection; do not rewrite it. Look
+up current behavior in [REQUIREMENTS](REQUIREMENTS.md) and [ARCHITECTURE](ARCHITECTURE.md);
+this file explains why. Under [AGENTS §5](../../AGENTS.md#ni-authority), requirements govern
+over a decision, and a decision governs over the architecture.
+
+Statuses: Proposed · Accepted · Rejected · Deprecated · Superseded.
+Prefixes: `DOC-` documentation system · `DEC-` repository and workflow · `PRD-` product ·
+`ARC-` architecture · `SEC-` security · `REL-` release.
+
+<a id="index"></a>
+
+## Effective-decision index
+
+Current navigation, maintained by the Planner.
+
+| ID | Subject | Status | Amendments |
+|---|---|---|---|
+| [DOC-001](#doc-001) | Documentation convention: Standard profile, installed application | Accepted | — |
+| [DEC-001](#dec-001) | Public GitHub fork named `nekomaru-importer` | Accepted | — |
+| [DEC-002](#dec-002) | Baseline is upstream v0.14.1, `ba70f248` | Accepted | — |
+| [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | — |
+| [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | — |
+
+<a id="provenance-2026-12-09"></a>
+
+## Provenance record — 2026-12-09
+
+**Chosen by the maintainer:** forking the extension rather than waiting for upstream;
+public GitHub forks under the maintainer's personal account, chosen over private
+standalone repositories after the alternatives were explained (`DEC-001`); the name
+`nekomaru-importer`; following the shared project standard with accommodations for forks
+(`DOC-001`); deferring the add-on ID until the first signed build.
+
+**Accepted by the maintainer as part of the Phase 0 plan**, which the Planner presented
+in full: `main` as integration branch and serial work with commit-range review
+(`DEC-003`), superseding the per-workstream branches in the project brief; tracking
+upstream issues in `docs/UPSTREAM.md` (`DEC-004`); keeping GitHub Issues off in the fork.
+
+**From the project brief:** the installed version is 0.14.1, which fixes the baseline in
+`DEC-002`.
+
+**Still the Planner's elaboration, not put to the maintainer one by one:** the choice of
+the Standard profile without the web companion; the role table in AGENTS §3; the document
+deferrals; requirements marked "Planner" in [REQUIREMENTS](REQUIREMENTS.md#req-provenance);
+the phase and task breakdown. These are the working definition.
+
+---
+
+<a id="doc-001"></a>
+
+## DOC-001 — Adopt the shared documentation convention, Standard profile
+
+**Status:** Accepted · **Date:** 2026-12-09
+
+```text
+Source: https://github.com/kottmans/project-standards (private repository)
+Revision: 2026-09-08.5
+Source commit: fbc46867bcb80a047e02fd3b5d8dea7bfec86131
+Convention: https://github.com/kottmans/project-standards/blob/fbc46867bcb80a047e02fd3b5d8dea7bfec86131/CONVENTION.md
+Profile: Standard. Delivery target: installed application (browser extension). SECURITY.md added.
+Companion: None
+```
+
+The source is private, so the commit ID is what identifies the adopted revision to a
+reader who cannot open it. This repository's own documents carry every rule needed for
+routine work.
+
+**Why no web companion.** The web profile is written for websites and web applications:
+routes, URLs, discoverability, hosting and deployment. A browser extension has none of
+those; its concerns are packaging, signing, permissions, updates and local persistence,
+which the base convention's installed-application target covers. The base rule of one
+commit per task therefore applies.
+
+**Risk modifiers:** holds a user's API token; host permission for every site and a
+content script on every page; depends on third-party sites and the `neo-scraper` package;
+distribution requires signing.
+
+**Deviations, all caused by this being a fork:**
+
+- Upstream-owned files stay where upstream keeps them: `LICENSE`, `docs/design/`,
+  `docs/screenshots/`, the source layout and the lint, format and TypeScript configuration.
+  Nekomaru Importer documentation is added under `docs/` beside them.
+- The README is replaced with a Nekomaru Importer README that credits upstream.
+- Upstream history before the baseline commit keeps its own commit format.
+- `docs/UPSTREAM.md` is added beyond the starter set. Subject: the upstream relationship,
+  sync procedure and the register of evaluated upstream issues and pull requests. Owner:
+  Planner, with the Researcher maintaining the register. Update trigger: every upstream
+  sync or triage.
+- The workstream ID from the project brief (`IMPORT-001`) is kept as a workstream label;
+  individual tasks use `T-###`.
+- GitHub Issues are disabled in the fork; `TASKS.md` is the only work queue.
+- No published roadmap is kept yet; the implementation plan and tasks are short enough to
+  read directly. One will be published when a phase has enough tasks to need it.
+
+**Deferrals.** These documents are created by the work that gives them a subject:
+`docs/DEVELOPMENT.md` (`T-002`); `REVIEWS.md` and `reviews/` (first formal review);
+`COMPLETED_TASKS.md` (first closed task); `CHANGELOG.md` (first user-visible change);
+`docs/UX_SPEC.md` (when operation-history design starts); `docs/RELEASE.md` (first signed
+release); `CONTRIBUTING.md` (public release); `PROMPTS.md` (only if a repeated workflow
+needs it). Release Manager and Coordinator / Integrator roles are not defined, and
+parallel work is not open.
+
+---
+
+<a id="dec-001"></a>
+
+## DEC-001 — Public GitHub fork named `nekomaru-importer`
+
+**Status:** Accepted · **Date:** 2026-12-09
+
+### Context
+
+The maintainer wants a reliable version of SzuruChrome for their instance, may release it
+publicly later, and wants to be able to contribute fixes upstream.
+
+### Decision
+
+Fork `neobooru/SzuruChrome` on GitHub as `kottmans/nekomaru-importer`, public, keeping the
+upstream repository as the `upstream` remote.
+
+### Rationale
+
+A GitHub fork keeps attribution visible and makes upstream contributions direct; the MIT
+licence permits redistribution with the notice preserved. A distinct name avoids confusion
+with upstream's own published extension once this one is signed and installed beside it.
+
+### Alternatives considered
+
+- A private standalone repository: GitHub does not allow private forks of public
+  repositories, and contributing upstream would need a second repository.
+- Keeping the name SzuruChrome: confusing next to upstream's signed releases.
+
+### Consequences
+
+- Everything committed is public permanently; no instance details are committed.
+- Fork defaults to change: Actions disabled until `T-004`; Issues disabled (`DOC-001`).
+- A unique add-on ID is required before the first signed build (REQ-031).
+
+---
+
+<a id="dec-002"></a>
+
+## DEC-002 — Baseline is upstream v0.14.1, `ba70f248`
+
+**Status:** Accepted · **Date:** 2026-12-09
+
+### Decision
+
+The baseline is `ba70f24805ad779fa6c01dc92e27da3539d2e66b`, tagged `v0.14.1` upstream and
+equal to upstream `master` at fork time. The installed version the problem was observed in
+is 0.14.1. `main` started at this commit.
+
+### Consequences
+
+Upstream changes after this commit enter only through a sync task (`DEC-004`).
+
+---
+
+<a id="dec-003"></a>
+
+## DEC-003 — Serial work on `main`; review by exact commit range
+
+**Status:** Accepted · **Date:** 2026-12-09
+
+### Context
+
+The project brief proposed one branch per workstream with review before merge. The shared
+standard makes serial work on the integration branch the default for a personal project,
+with reproducible review boundaries given by exact commits.
+
+### Decision
+
+Work happens serially on `main`, one commit per task. Each task records a review base; the
+Reviewer inspects the exact base and head commits in a fresh session. Commits stay local
+until the review and the maintainer's approval, then are pushed. Branches are used only with
+a concrete need and the maintainer's agreement; fixes offered upstream, branched from
+`upstream/master`, are the standing case.
+
+### Rationale
+
+Review needs a fixed change boundary, not a branch, and the reviewer runs on the same
+workstation. A branch for an upstream contribution is required because an upstream pull
+request must not carry fork-specific changes.
+
+---
+
+<a id="dec-004"></a>
+
+## DEC-004 — Track upstream in `docs/UPSTREAM.md`; merge, never rebase
+
+**Status:** Accepted · **Date:** 2026-12-09
+
+### Decision
+
+`docs/UPSTREAM.md` records the baseline, the sync procedure and a register of every
+evaluated upstream issue and pull request (17 and 1 at the baseline) with a disposition.
+Actionable entries become `T-###` tasks only under the task-creation threshold, and the
+maintainer decides scope. Upstream changes are merged into `main` by merge commit in a
+dedicated task; `main` is never rebased.

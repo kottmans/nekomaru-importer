@@ -15,3 +15,10 @@ node_modules
 src/auto-imports.d.ts
 src/components.d.ts
 *artifacts/
+
+# Nekomaru Importer: handoffs and review requests are messages, not records (AGENTS.md §6)
+handoffs/
+*.handoff.md
+
+# Nekomaru Importer: personal tool configuration
+.claude/settings.local.json
