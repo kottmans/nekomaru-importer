@@ -1,7 +1,7 @@
 # Project Status — Nekomaru Importer
 
 **Current phase:** Phase 2 — Reliable feedback (IMPORT-001)
-**Overall state:** Phase 2: the missing feedback is reproduced (T-005) and its fix designed (T-010); the fix is next
+**Overall state:** Phase 2 implemented: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox; awaits the combined review
 **Last updated:** 2026-12-10
 **Last verified against repository:** 2026-12-10 (`main`, local, after T-005)
 **Owner:** Planner; task owners update their own entries
@@ -38,6 +38,10 @@
   default category is named, under an option. Closed under the maintainer's delegation
   after four review rounds ([record](reviews/T-007.md)), with one accepted Medium limit:
   names containing a percent escape are left unchanged ([T-009](COMPLETED_TASKS.md#t-009)).
+- [T-011](COMPLETED_TASKS.md#t-011) — the popup's feedback fixed: operations kept in the
+  background page and shown again on reopening, deadlines with an unknown outcome, pool
+  failures as warnings, errors as text; all 17 Firefox checks pass. Awaits the combined
+  review, not pushed.
 - [T-010](COMPLETED_TASKS.md#t-010) — the feedback fix designed: operations kept in the
   background page, found again by page and content URL, with deadlines
   ([DEC-007](DECISIONS.md#dec-007)). Awaits the combined review, not pushed.
@@ -51,14 +55,13 @@
 
 ## Next
 
-1. [T-011](TASKS.md#t-011): implement the feedback fix designed in T-010.
-2. The maintainer's combined review of T-005, T-006 and T-008 to T-010, then a push.
+1. The maintainer's combined review, which Phase 2's exit needs; then Phase 4 scoping.
+2. After the review, a push of T-005 to T-011.
 
 ## Current risks
 
-- **The missing feedback is reproduced but not fixed.** Its causes are confirmed
-  (ARCHITECTURE §4); until T-011's fix, closing the popup during an operation loses its
-  result, and a hung instance leaves the popup waiting indefinitely.
+- **Operation results are kept in memory.** Since T-011, a browser restart or add-on reload
+  during an import or search loses its result; persistent history is Phase 4.
 - **API tokens reached the console** through logged commands and request errors. Fixed in
   T-006, pending the combined review and a push (`SECURITY.md`).
 - **API tokens are stored unencrypted** in extension local storage (`SECURITY.md`).

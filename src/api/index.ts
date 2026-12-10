@@ -5,7 +5,6 @@ import {
   TagCategoriesResult,
   Post,
   Tag,
-  SzuruError,
   ImageSearchResult,
   TagFields,
   TemporaryFileUploadResult,
@@ -15,9 +14,12 @@ import {
   Pool,
   UpdatePoolRequest,
 } from "./models";
-import { ScrapedPostDetails, SzuruSiteConfig } from "~/models";
+import { ScrapedPostDetails, SzuruSiteConfig, RequestTimeouts, defaultTimeouts } from "~/models";
 import { UploadMode } from "neo-scraper";
 import { tagPath } from "./paths";
+import { requestError } from "./errors";
+
+type Deadline = keyof RequestTimeouts;
 
 /**
  * A 1:1 wrapper around the szurubooru API.
@@ -29,6 +31,8 @@ export default class SzurubooruApi {
   apiUrl: string;
   username: string;
   authToken: string;
+  /** Request deadlines in seconds (ARCHITECTURE §3a). */
+  timeouts: RequestTimeouts;
 
   private readonly baseHeaders = {
     Accept: "application/json",
@@ -40,12 +44,13 @@ export default class SzurubooruApi {
    * @param {string} baseUrl
    * @memberof SzuruWrapper
    */
-  constructor(baseUrl: string, username: string, authToken: string) {
+  constructor(baseUrl: string, username: string, authToken: string, timeouts: Partial<RequestTimeouts> = {}) {
     const x = baseUrl.replace(/\/+$/, ""); // Trim trailing slashes, to make sure we only have one
     this.baseUrl = x + "/";
     this.apiUrl = x + "/api/";
     this.username = username;
     this.authToken = authToken;
+    this.timeouts = { ...defaultTimeouts, ...timeouts };
   }
 
   async getInfo(): Promise<any> {
@@ -118,7 +123,7 @@ export default class SzurubooruApi {
 
     console.log(`Creating a post from ${contentToken ? "an uploaded file" : "a URL"} with ${obj.tags.length} tags`);
 
-    return (await this.apiPost("posts", obj)).data;
+    return (await this.apiPost("posts", obj, {}, "write")).data;
   }
 
   async createPool(name: string, category: string, posts?: number[]): Promise<Pool> {
@@ -162,7 +167,7 @@ export default class SzurubooruApi {
 
   async reverseSearchToken(contentToken: string): Promise<ImageSearchResult> {
     const obj = { contentToken };
-    return (await this.apiPost("posts/reverse-search", obj)).data;
+    return (await this.apiPost("posts/reverse-search", obj, {}, "search")).data;
   }
 
   async uploadTempFile(
@@ -184,16 +189,21 @@ export default class SzurubooruApi {
 
   async uploadTempFileFromUrl(contentUrl: string): Promise<TemporaryFileUploadResult> {
     const obj = { contentUrl };
-    return (await this.apiPost("uploads", obj)).data;
+    return (await this.apiPost("uploads", obj, {}, "write")).data;
   }
 
   async uploadTempFileFromContent(
     contentUrl: string,
     onFetch?: (finalUrl: string, redirected: boolean) => void,
   ): Promise<TemporaryFileUploadResult> {
-    const response = await fetch(contentUrl);
-    onFetch?.(response.url, response.redirected);
-    const content = await response.blob();
+    let content: Blob;
+    try {
+      const response = await fetch(contentUrl, { signal: AbortSignal.timeout(this.timeouts.fetch * 1000) });
+      onFetch?.(response.url, response.redirected);
+      content = await response.blob();
+    } catch (ex) {
+      throw requestError(ex, this.timeouts.fetch, "The source site");
+    }
 
     const fullUrl = this.apiUrl + "uploads";
 
@@ -207,11 +217,11 @@ export default class SzurubooruApi {
     };
 
     config.headers = { ...this.baseHeaders, "Content-Type": "multipart/form-data" };
-    return (await this.execute(config)).data;
+    return (await this.execute(config, "write")).data;
   }
 
-  static createFromConfig(siteConfig: SzuruSiteConfig): SzurubooruApi {
-    return new SzurubooruApi(siteConfig.domain, siteConfig.username, siteConfig.authToken);
+  static createFromConfig(siteConfig: SzuruSiteConfig, timeouts?: Partial<RequestTimeouts>): SzurubooruApi {
+    return new SzurubooruApi(siteConfig.domain, siteConfig.username, siteConfig.authToken, timeouts);
   }
 
   static createUpdatePostRequest(orig: Post, newPost: Post /*, anonymous = false*/) {
@@ -251,7 +261,12 @@ export default class SzurubooruApi {
     return this.execute(config);
   }
 
-  private async apiPost(url: string, data: any, additionalHeaders: any = {}): Promise<any> {
+  private async apiPost(
+    url: string,
+    data: any,
+    additionalHeaders: any = {},
+    deadline: Deadline = "read",
+  ): Promise<any> {
     const fullUrl = this.apiUrl + url;
     const config: AxiosRequestConfig = {
       method: "POST",
@@ -260,7 +275,7 @@ export default class SzurubooruApi {
     };
 
     config.headers = { ...this.baseHeaders, ...additionalHeaders };
-    return this.execute(config);
+    return this.execute(config, deadline);
   }
 
   private async apiPut(url: string, data: any, additionalHeaders: any = {}): Promise<any> {
@@ -275,7 +290,9 @@ export default class SzurubooruApi {
     return this.execute(config);
   }
 
-  private async execute(config: AxiosRequestConfig): Promise<any> {
+  private async execute(config: AxiosRequestConfig, deadline: Deadline = "read"): Promise<any> {
+    const seconds = this.timeouts[deadline];
+    config.timeout = seconds * 1000;
     if (this.username && this.authToken) {
       const token = "Token " + btoa(`${this.username}:${this.authToken}`);
       if (!config.headers) config.headers = {};
@@ -284,9 +301,9 @@ export default class SzurubooruApi {
 
     try {
       return await axios(config);
-    } catch (ex: any) {
-      const error = ex.response?.data as SzuruError | undefined;
-      throw error?.name ? error : ex;
+    } catch (ex: unknown) {
+      // The instance's own error, or a plain one when it gave no answer in time or at all.
+      throw requestError(ex, seconds);
     }
   }
 }

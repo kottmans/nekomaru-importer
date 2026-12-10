@@ -1,5 +1,6 @@
-// Reproduces the popup feedback failures (IMPORT-001, T-005) in headless Firefox against a
-// Nekomaru development instance, and checks a few behaviors only a running browser shows.
+// Checks the popup feedback cases that T-005 reproduced (IMPORT-001) and T-011 fixed, in
+// headless Firefox against a Nekomaru development instance, plus a few behaviors only a
+// running browser shows.
 //
 //   pnpm build
 //   node e2e/firefox/reproduce.mjs --credentials ../nekomaru/dev/local/credentials.json [scenario ...]
@@ -22,7 +23,7 @@ const { values: opts, positionals } = parseArgs({
     instance: { type: "string", default: "http://127.0.0.1:8180" },
     firefox: { type: "string", default: "/usr/bin/firefox" },
     extension: { type: "string", default: "extension" },
-    "hang-seconds": { type: "string", default: "60" },
+    deadline: { type: "string", default: "8" },
     port: { type: "string", default: "9333" },
   },
 });
@@ -30,7 +31,9 @@ if (!opts.credentials) {
   console.error("Usage: node e2e/firefox/reproduce.mjs --credentials <dev/local/credentials.json> [scenario ...]");
   process.exit(2);
 }
-const HANG = Number(opts["hang-seconds"]);
+// Short request deadlines, so that the hung-instance scenarios end quickly (stored setting).
+const write = Number(opts.deadline);
+const TIMEOUTS = { read: write, search: write, write, fetch: write };
 const creds = JSON.parse(readFileSync(opts.credentials, "utf8"));
 const basic = (who) => "Basic " + Buffer.from(`${creds[who].name}:${creds[who].password}`).toString("base64");
 const RUN = Date.now() % 1000000;
@@ -98,7 +101,7 @@ const record = (name, kind, outcome, evidence) => {
 };
 async function configure(extra = {}) {
   const tab = await ff.openTab(`${EXT}/dist/options/index.html`);
-  const cfg = { version: 1, sites: [site], selectedSiteId: site.id, ...extra };
+  const cfg = { version: 1, sites: [site], selectedSiteId: site.id, timeouts: TIMEOUTS, ...extra };
   await ff.eval(tab, `browser.storage.local.set({ config: ${JSON.stringify(JSON.stringify(cfg))} }).then(() => true)`);
   await ff.close(tab);
 }
@@ -153,6 +156,21 @@ const rules = (list) => (proxy.state.rules = list);
 const uploaded = (text) => /Uploaded post \d+/.test(text);
 
 // ---------- scenarios ----------
+// Each scenario is one of T-005's reproductions (IMPORT-001, H1 to H4 and the staging
+// message) or a control, and checks the behavior fixed by T-011 (ARCHITECTURE §3a).
+const check = (name, kind, ok, evidence) => record(name, kind, ok ? "ok" : "FAILED", evidence);
+/** Watch until `done(text)` holds or `seconds` pass. */
+async function until(tab, seconds, done) {
+  let seen;
+  for (let t = 0; t <= seconds; t++) {
+    seen = await watch(tab, 0);
+    if (done(seen.last)) return { ...seen, at: t };
+    await sleep(1000);
+  }
+  return { ...seen, at: undefined };
+}
+const similarShown = (text) => /No similar posts found|looks \d+% similar|Post already uploaded/.test(text);
+
 const scenarios = {
   async "import-control"() {
     rules([]);
@@ -160,33 +178,27 @@ const scenarios = {
     const tab = await openPopup();
     await click(tab, "Import");
     const seen = await watch(tab, 6);
-    record("import-control", "control", uploaded(seen.last) ? "ok" : "FAILED", seen.all);
+    check("import-control", "control", uploaded(seen.last), seen.all);
     await ff.close(tab);
   },
 
   async "close-during-import"() {
-    rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "delay", seconds: 8 }]);
+    rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "delay", seconds: TIMEOUTS.write - 3 }]);
     await freshPage();
     let tab = await openPopup();
     await click(tab, "Import");
     await sleep(2000);
     await ff.close(tab);
-    await sleep(9000);
+    await sleep((TIMEOUTS.write - 3) * 1000);
     const created = await newest();
     tab = await openPopup();
     const seen = await watch(tab, 3);
-    const outcome = created.id > startMax && !uploaded(seen.last) ? "REPRODUCED" : "not reproduced";
-    record(
-      "close-during-import",
-      "H1",
-      outcome,
-      `post ${created.id} was created; the reopened popup shows ${seen.all}`,
-    );
+    check("close-during-import", "H1", uploaded(seen.last), `post ${created.id}; the reopened popup shows ${seen.all}`);
     await ff.close(tab);
   },
 
   async "reopen-during-import"() {
-    rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "delay", seconds: 10 }]);
+    rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "delay", seconds: TIMEOUTS.write - 2 }]);
     await freshPage();
     let tab = await openPopup();
     await click(tab, "Import");
@@ -194,14 +206,13 @@ const scenarios = {
     await ff.close(tab);
     await sleep(1000);
     tab = await openPopup();
-    const seen = await watch(tab, 12);
-    const created = await newest();
-    const outcome = !uploaded(seen.last) ? "REPRODUCED" : "not reproduced";
-    record(
+    const first = await messages(tab);
+    const seen = await until(tab, 15, uploaded);
+    check(
       "reopen-during-import",
       "H1",
-      outcome,
-      `post ${created.id} was created while the reopened popup showed ${seen.all}`,
+      first == "Uploading..." && uploaded(seen.last),
+      `on reopening "${first}"; then ${seen.all}`,
     );
     await ff.close(tab);
   },
@@ -213,10 +224,12 @@ const scenarios = {
     await click(tab, "Import");
     await watch(tab, 3);
     await ff.close(tab);
+    // The same file on another page.
+    await ff.navigate(pageTab, `${pages.origin}/page/${RUN * 100 + pageNumber}.html?again`);
     tab = await openPopup();
     await click(tab, "Import");
     const seen = await watch(tab, 4);
-    record("duplicate-control", "control", /Post already uploaded/.test(seen.last) ? "ok" : "FAILED", seen.all);
+    check("duplicate-control", "control", /Post already uploaded/.test(seen.last), seen.all);
     await ff.close(tab);
   },
 
@@ -227,20 +240,15 @@ const scenarios = {
     await click(tab, "Import");
     await watch(tab, 3);
     await ff.close(tab);
+    await ff.navigate(pageTab, `${pages.origin}/page/${RUN * 100 + pageNumber}.html?again`);
     rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "delay", seconds: 6 }]);
     tab = await openPopup();
     await click(tab, "Import");
     await sleep(1500);
     await ff.close(tab);
     tab = await openPopup();
-    const seen = await watch(tab, 8);
-    const outcome = !/already uploaded/.test(seen.last) ? "REPRODUCED" : "not reproduced";
-    record(
-      "duplicate-warning-after-reopen",
-      "H1",
-      outcome,
-      `second import of the same file; reopened popup shows ${seen.all}`,
-    );
+    const seen = await until(tab, 8, (t) => /Post already uploaded/.test(t));
+    check("duplicate-warning-after-reopen", "H1", seen.at !== undefined, `reopened popup shows ${seen.all}`);
     await ff.close(tab);
   },
 
@@ -252,9 +260,8 @@ const scenarios = {
     await sleep(1500);
     await ff.close(tab);
     tab = await openPopup();
-    const seen = await watch(tab, 8);
-    const outcome = !/similar|already uploaded/i.test(seen.last) ? "REPRODUCED" : "not reproduced";
-    record("find-similar-after-reopen", "H1", outcome, `reopened popup shows ${seen.all}`);
+    const seen = await until(tab, 10, similarShown);
+    check("find-similar-after-reopen", "H1", similarShown(seen.last), `reopened popup shows ${seen.all}`);
     await ff.close(tab);
   },
 
@@ -263,13 +270,8 @@ const scenarios = {
     await freshPage();
     const tab = await openPopup();
     await click(tab, "Import");
-    const seen = await watch(tab, HANG, 5);
-    record(
-      "hung-import",
-      "H2",
-      seen.last == "Uploading..." ? "REPRODUCED" : "not reproduced",
-      `for ${HANG} s: ${seen.all}`,
-    );
+    const seen = await until(tab, TIMEOUTS.write + 6, (t) => /Outcome unknown/.test(t));
+    check("hung-import", "H2", seen.at !== undefined, `deadline ${TIMEOUTS.write} s: ${seen.all}`);
     await ff.close(tab);
   },
 
@@ -278,9 +280,8 @@ const scenarios = {
     await freshPage();
     const tab = await openPopup();
     await click(tab, "Find similar");
-    const seen = await watch(tab, HANG, 5);
-    const outcome = seen.last == "Searching for similar posts..." ? "REPRODUCED" : "not reproduced";
-    record("hung-find-similar", "H2", outcome, `for ${HANG} s: ${seen.all}`);
+    const seen = await until(tab, TIMEOUTS.search + 6, (t) => /Couldn't reverse search\. .*didn't answer/.test(t));
+    check("hung-find-similar", "H2", seen.at !== undefined, `deadline ${TIMEOUTS.search} s: ${seen.all}`);
     await ff.close(tab);
   },
 
@@ -289,42 +290,31 @@ const scenarios = {
     await freshPage();
     const tab = await openPopup();
     await click(tab, "Import");
-    const seen = await watch(tab, HANG, 5);
-    record(
-      "hung-staging",
-      "H2",
-      seen.last == "Uploading..." ? "REPRODUCED" : "not reproduced",
-      `for ${HANG} s: ${seen.all}`,
-    );
+    const seen = await until(tab, TIMEOUTS.write + 6, (t) => /Couldn't upload post\. .*didn't answer/.test(t));
+    check("hung-staging", "H2", seen.at !== undefined, `deadline ${TIMEOUTS.write} s: ${seen.all}`);
     await ff.close(tab);
   },
 
   async "slow-import-control"() {
-    rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "delay", seconds: 20 }]);
+    rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "delay", seconds: TIMEOUTS.write - 3 }]);
     await freshPage();
     const tab = await openPopup();
     await click(tab, "Import");
-    const seen = await watch(tab, 25, 5);
-    record("slow-import-control", "control", uploaded(seen.last) ? "ok" : "FAILED", seen.all);
+    const seen = await until(tab, TIMEOUTS.write + 2, uploaded);
+    check("slow-import-control", "control", uploaded(seen.last), `answer after ${TIMEOUTS.write - 3} s: ${seen.all}`);
     await ff.close(tab);
   },
 
   async "pool-failure-after-creation"() {
     rules([{ method: "GET", path: /^\/api\/pools\/?$/, action: "status", status: 500 }]);
     await freshPage();
-    const t = Date.now();
     const tab = await openPopup();
     await withStore(tab, `post.pools.push({ names: ["e2e_pool_${RUN}"] }); return true;`);
     await click(tab, "Import");
     const seen = await watch(tab, 5);
-    const created = proxy.since(t).some((l) => /^POST \/api\/posts -> 200/.test(l));
-    const outcome = created && /Couldn't upload post/.test(seen.last) ? "REPRODUCED" : "not reproduced";
-    record(
-      "pool-failure-after-creation",
-      "H3",
-      outcome,
-      `requests ${JSON.stringify(proxy.since(t))}; popup shows ${seen.all}`,
-    );
+    const ok =
+      uploaded(seen.last) && /Couldn't add the post to the pool/.test(seen.last) && !/Couldn't upload/.test(seen.last);
+    check("pool-failure-after-creation", "H3", ok, seen.all);
     await ff.close(tab);
   },
 
@@ -333,12 +323,12 @@ const scenarios = {
     await freshPage();
     const t = Date.now();
     const tab = await openPopup();
-    // The state the code guards against with "This should never happen!", injected.
+    // The state the old code met with a silent return, injected.
     await withStore(tab, `post.instanceSpecificData = {}; return true;`);
     await click(tab, "Find similar");
-    const seen = await watch(tab, 4);
-    const outcome = seen.last == "" && proxy.since(t).length == 0 ? "REPRODUCED" : "not reproduced";
-    record("find-similar-without-instance-data", "H4", outcome, `no request was sent; popup shows ${seen.all}`);
+    const seen = await until(tab, 6, similarShown);
+    const searched = proxy.since(t).some((l) => l.startsWith("POST /api/posts/reverse-search"));
+    check("find-similar-without-instance-data", "H4", searched && similarShown(seen.last), seen.all);
     await ff.close(tab);
   },
 
@@ -348,12 +338,7 @@ const scenarios = {
     const tab = await openPopup();
     await click(tab, "Import");
     const seen = await watch(tab, 4);
-    record(
-      "failed-import-control",
-      "control",
-      /Couldn't upload post\. Injected HTTP 500/.test(seen.last) ? "ok" : "FAILED",
-      seen.all,
-    );
+    check("failed-import-control", "control", /Couldn't upload post\. Injected HTTP 500/.test(seen.last), seen.all);
     await ff.close(tab);
   },
 
@@ -363,12 +348,7 @@ const scenarios = {
     const tab = await openPopup();
     await click(tab, "Import");
     const seen = await watch(tab, 4);
-    record(
-      "failed-staging-message",
-      "new",
-      /\[object Object\]/.test(seen.last) ? "REPRODUCED" : "not reproduced",
-      seen.all,
-    );
+    check("failed-staging-message", "T-005", /Couldn't upload post\. Injected HTTP 502\./.test(seen.last), seen.all);
     await ff.close(tab);
   },
 
@@ -388,12 +368,7 @@ const scenarios = {
       await ff.close(tab);
     }
     await configure();
-    record(
-      "notifications-follow-the-setting",
-      "control",
-      lists.off == 0 && lists.on == 1 ? "ok" : "FAILED",
-      JSON.stringify(lists),
-    );
+    check("notifications-follow-the-setting", "control", lists.off == 0 && lists.on == 1, JSON.stringify(lists));
   },
 
   async "tag-import-and-source"() {
@@ -418,11 +393,10 @@ const scenarios = {
     await watch(tab, 3);
     await ff.close(tab);
     const imagePage = await newest();
-    const ok = typed == "artist" && pageKept && !imagePage.source;
-    record(
+    check(
       "tag-import-and-source",
-      "verify",
-      ok ? "ok" : "FAILED",
+      "T-008",
+      typed == "artist" && pageKept && !imagePage.source,
       `typed tag category ${typed}; page post source ${post.source}; image-page post source ${JSON.stringify(imagePage.source)}`,
     );
   },

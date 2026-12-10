@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 import { onMounted } from "vue";
 import { isChrome } from "~/env";
-import { BrowserCommand, SetPostUploadInfoData, SetExactPostId } from "~/models";
+import { BrowserCommand, SetPostUploadInfoData } from "~/models";
+import { applyRecord, type OperationRecord } from "~/operations";
 import { Runtime, WebRequest } from "webextension-polyfill";
 import { cfg, useMergeStore, usePopupStore } from "~/stores";
 import { refreshTagCategoryColorMap } from "~/dynamicStyle";
@@ -24,33 +25,9 @@ onMounted(() => {
     console.log(`Popup received message: ${describeCommand(cmd)}`);
 
     switch (cmd.name) {
-      case "set_post_upload_info":
-        {
-          const { postId, instanceId, info } = <SetPostUploadInfoData>cmd.data;
-          let post = pop.posts.find((x) => x.id == postId);
-          if (post) {
-            let instanceSpecificData = post.instanceSpecificData[instanceId];
-            if (instanceSpecificData) {
-              instanceSpecificData.uploadState = info;
-            }
-          }
-        }
-        break;
-      case "set_exact_post_id":
-        {
-          const { postId, instanceId, exactPostId } = <SetExactPostId>cmd.data;
-          let post = pop.posts.find((x) => x.id == postId);
-          if (post && pop.selectedPostId) {
-            let instanceSpecificData = post.instanceSpecificData[instanceId];
-            if (instanceSpecificData) {
-              if (instanceSpecificData?.reverseSearchResult) {
-                instanceSpecificData.reverseSearchResult.exactPostId = exactPostId;
-              } else {
-                instanceSpecificData.reverseSearchResult = { exactPostId, similarPosts: [] };
-              }
-            }
-          }
-        }
+      case "operation_updated":
+        // The background page keeps operations by post key (ARCHITECTURE §3a).
+        applyRecord(pop.posts, <OperationRecord>cmd.data);
         break;
       case "set_post_update_info":
         {

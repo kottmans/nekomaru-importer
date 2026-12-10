@@ -2,7 +2,7 @@
 import { useDark } from "@vueuse/core";
 import { cloneDeep } from "lodash";
 import { ScrapeResults } from "neo-scraper";
-import { getUrl, encodeTagName, getErrorMessage, getPostInfoSummary, ensurePostHasContentToken } from "~/utils";
+import { getUrl, encodeTagName, getErrorMessage, getPostInfoSummary } from "~/utils";
 import {
   BrowserCommand,
   ScrapedPostDetails,
@@ -13,6 +13,8 @@ import {
   PostUploadCommandData,
   SzuruSiteConfig,
   PoolDetails,
+  FindSimilarCommandData,
+  GetOperationsCommandData,
 } from "~/models";
 import { isMobile } from "~/env";
 import { DeepReadonly } from "vue";
@@ -22,9 +24,9 @@ import { describeCategoryProgress } from "~/tagCategories";
 import { describeError } from "~/logging";
 import { describeTagImport } from "~/tagImport";
 import { recordFetch } from "~/attribution";
+import { applyRecord, postKeyOf, type OperationRecord } from "~/operations";
 
 const pop = usePopupStore();
-const isSearchingForSimilarPosts = ref<number>(0);
 const enableAutoSearch = ref(true);
 
 const selectedSite = computed(() => {
@@ -129,6 +131,8 @@ async function grabPost() {
       const vm = new ScrapedPostDetails(result.posts[i]);
       const name = result.posts[i].name ?? `Post ${parseInt(i) + 1}`; // parseInt() is required!
       vm.name = `[${result.engine}] ${name}`;
+      // Before fetchPostsInfo can change contentUrl, so that every scrape gives the same key.
+      vm.key = postKeyOf(vm.pageUrl, vm.contentUrl, vm.name);
 
       if (!cfg.value.addAllParsedTags) {
         vm.tags.splice(0);
@@ -164,6 +168,9 @@ async function grabPost() {
   }
 
   if (pop.posts.length > 0) {
+    // Show what the background page still has for these posts, from before the popup closed.
+    await restoreOperations();
+
     // Hack so that findSimilar does not trigger when we set selectedPostId, due to the watch(...).
     // This because we might change the contentUrl in fetchPostInfo, after which we'd need to call findSimilar again.
     // In which case it would be better to just call it once.
@@ -186,39 +193,45 @@ async function grabPost() {
   }
 }
 
+async function restoreOperations() {
+  try {
+    const records: OperationRecord[] | undefined = await browser.runtime.sendMessage(
+      new BrowserCommand(
+        "get_operations",
+        new GetOperationsCommandData(
+          cfg.value.sites.map((x) => x.id),
+          pop.posts.map((x) => x.key),
+        ),
+      ),
+    );
+    for (const record of records ?? []) applyRecord(pop.posts, record);
+  } catch (ex) {
+    console.error(`Couldn't read earlier operations: ${describeError(ex)}`);
+  }
+}
+
 async function upload() {
-  if (!cfg.value.selectedSiteId) return;
-  let instanceSpecificData = pop.selectedPost?.instanceSpecificData[cfg.value.selectedSiteId];
+  if (!cfg.value.selectedSiteId || !pop.selectedPost) return;
+  const instanceSpecificData = (pop.selectedPost.instanceSpecificData[cfg.value.selectedSiteId] ??= {});
 
   // Don't try to upload if an exact copy is already on the server.
-  if (instanceSpecificData?.reverseSearchResult?.exactPostId) return;
+  if (instanceSpecificData.reverseSearchResult?.exactPostId) return;
 
-  if (instanceSpecificData) {
-    instanceSpecificData.uploadState = { state: "uploading" };
-  }
+  instanceSpecificData.uploadState = { state: "uploading" };
 
+  // The background page stages the content and creates the post; its progress arrives as
+  // operation updates, also in a popup opened later (ARCHITECTURE §3a).
   try {
-    const post: ScrapedPostDetails = cloneDeep(pop.selectedPost)!;
-
-    // uploadMode "content" requires a content token to work. So ensure it is set.
-    if (post.uploadMode === "content") {
-      await ensurePostHasContentToken(szuru.value!, post, cfg);
-    }
-
     const cmdData = new PostUploadCommandData(
-      post,
+      cloneDeep(toRaw(pop.selectedPost)),
       <SzuruSiteConfig>cloneDeep(selectedSite.value),
       cfg.value.sendUploadNotifications,
       cfg.value.setTagCategories,
+      cloneDeep(cfg.value.timeouts),
     );
-    const cmd = new BrowserCommand("upload_post", cmdData);
-    await browser.runtime.sendMessage(cmd);
-  } catch (ex: any) {
-    if (instanceSpecificData?.uploadState) {
-      instanceSpecificData.uploadState.state = "error";
-      instanceSpecificData.uploadState.error = ex.toString();
-    }
-    throw ex;
+    await browser.runtime.sendMessage(new BrowserCommand("upload_post", cmdData));
+  } catch (ex: unknown) {
+    instanceSpecificData.uploadState = { state: "error", error: getErrorMessage(ex) };
   }
 }
 
@@ -289,40 +302,31 @@ async function clickFindSimilar() {
 }
 
 async function findSimilar(post: ScrapedPostDetails | undefined) {
-  if (!post || !szuru.value || !cfg.value.selectedSiteId) return;
+  if (!post || !selectedSite.value || !cfg.value.selectedSiteId) return;
+  const instanceSpecificData = (post.instanceSpecificData[cfg.value.selectedSiteId] ??= {});
 
-  // TODO: This code might not work.
-  // Why is toRaw used?
-  // I guess it could happen that the selectedInstance changes halfway during this function?
-  // And in that case toRaw would ensure we have the original selected instance (as it was at the start of this function).
-  // In theory this sounds correct, but idk if it is needed in practice.
-  const selectedInstance = toRaw(szuru.value); // Get current object, and not reactive.
-  let instanceSpecificData = post.instanceSpecificData[cfg.value.selectedSiteId];
+  // Don't search again while a search runs or after it found its result.
+  if (instanceSpecificData.reverseSearchResult || instanceSpecificData.similarState == "searching") return;
 
-  if (!instanceSpecificData) {
-    console.error("instanceSpecificData is undefined. This should never happen!");
-    return;
-  }
-
-  // Don't load this again if it is already loaded.
-  if (instanceSpecificData.reverseSearchResult) return;
-
-  isSearchingForSimilarPosts.value++;
-
+  instanceSpecificData.similarState = "searching";
+  instanceSpecificData.genericError = undefined;
   try {
-    await ensurePostHasContentToken(selectedInstance, post, cfg);
-
-    const res = await selectedInstance.reverseSearchToken(instanceSpecificData.contentToken!);
-
-    instanceSpecificData.reverseSearchResult = {
-      exactPostId: res.exactPost?.id,
-      similarPosts: res.similarPosts.map((x) => <SimpleSimilarPost>{ postId: x.post.id, distance: x.distance }),
-    };
-  } catch (ex: any) {
+    // Runs in the background page, so that closing the popup does not cancel it.
+    const record: OperationRecord | undefined = await browser.runtime.sendMessage(
+      new BrowserCommand(
+        "find_similar",
+        new FindSimilarCommandData(
+          cloneDeep(toRaw(post)),
+          <SzuruSiteConfig>cloneDeep(selectedSite.value),
+          cloneDeep(cfg.value.timeouts),
+        ),
+      ),
+    );
+    if (record) applyRecord(pop.posts, record);
+  } catch (ex: unknown) {
+    instanceSpecificData.similarState = "error";
     instanceSpecificData.genericError = "Couldn't reverse search. " + getErrorMessage(ex);
   }
-
-  isSearchingForSimilarPosts.value--;
 }
 
 async function loadTagCounts() {
@@ -463,8 +467,18 @@ useDark();
         Only show error when it's not undefined and not empty.
         TODO: Maybe remove this in favor of genericError?
       -->
-      <div v-if="instanceSpecificData?.uploadState?.error?.length" class="bg-danger">
+      <div
+        v-if="instanceSpecificData?.uploadState?.state == 'error' && instanceSpecificData.uploadState.error?.length"
+        class="bg-danger"
+      >
         <span>Couldn't upload post. {{ instanceSpecificData.uploadState.error }}</span>
+      </div>
+
+      <div v-if="instanceSpecificData?.uploadState?.state == 'unknown'" class="bg-danger">
+        <span
+          >Outcome unknown: {{ instanceSpecificData.uploadState.error }} The post may have been created; use Find
+          similar to check.</span
+        >
       </div>
 
       <div v-if="instanceSpecificData?.genericError" class="bg-danger">
@@ -485,6 +499,10 @@ useDark();
         <a :href="getActiveSitePostUrl(instanceSpecificData.uploadState.instancePostId)"
           >Uploaded post {{ instanceSpecificData.uploadState.instancePostId }}</a
         >
+      </div>
+
+      <div v-if="instanceSpecificData?.uploadState?.poolsError" class="bg-danger">
+        <span>{{ instanceSpecificData.uploadState.poolsError }}</span>
       </div>
 
       <div v-if="categoryStatus.updated" class="bg-success">
@@ -509,7 +527,7 @@ useDark();
         <span>{{ tagImportStatus }}</span>
       </div>
 
-      <div v-if="isSearchingForSimilarPosts > 0 && instanceSpecificData?.uploadState == undefined">
+      <div v-if="instanceSpecificData?.similarState == 'searching' && instanceSpecificData?.uploadState == undefined">
         <span>Searching for similar posts...</span>
       </div>
 

@@ -46,41 +46,43 @@ pinned in `package.json`.
 1. The popup asks the active tab's content script to scrape (`grab_post`). Each scraped
    post gets an upload mode, "url" or "content", from the scraper result; the "always
    upload as content" option forces "content" for every result except the fallback entry
-   named "Upload as URL".
-2. A temporary-upload token (from `POST /uploads`) is used if the post already has one.
-   In "content" mode the popup ensures one before importing, by fetching the media itself
-   and sending the bytes. In "url" mode no temporary upload happens at import time; the
-   post has a token only if an earlier Find Similar for it obtained one.
-3. The popup sends `upload_post` to the background page with `runtime.sendMessage` and
-   awaits the reply, which arrives only after the whole background operation finishes.
-4. The background page creates the post with `POST /posts`, sending `contentToken` when
-   the post has a token and otherwise `contentUrl`, which makes the instance download the
-   media itself. It then gives new tags their category from the source site (only tags
-   still in the instance's default category, under an option; `src/tagCategories.ts`),
-   updates pools in the same `try` block, and optionally shows a notification.
-5. Progress and results reach the popup only as broadcast `runtime.sendMessage` messages
-   (`set_post_upload_info`, `set_exact_post_id`) handled by a listener in
-   `src/popup/App.vue`, which matches them to scraped posts by ID. Nothing records them
-   anywhere else.
+   named "Upload as URL". Each post also gets a key from its page URL, scraped content URL
+   and name, the same on every scrape of the page (T-011).
+2. The popup asks the background page for the operations it holds for those keys
+   (`get_operations`) and shows them: an import or search that finished, or still runs,
+   while the popup was closed.
+3. On Import, the popup sends `upload_post` to the background page. The background page
+   stages the content when the post is in "content" mode and has no token yet, fetching
+   the media itself with the post's `Referer` (a staged token from an earlier Find Similar
+   is reused), then creates the post with `POST /posts`, sending `contentToken` or else
+   `contentUrl`, which makes the instance download the media itself.
+4. It then gives new tags their category from the source site when the instance lacks tag
+   import (T-007, T-008), adds the post to each pool, each failure shown as a warning that
+   leaves the post uploaded, and optionally shows a notification.
+5. Every change is kept in the background page's operation registry and broadcast as
+   `operation_updated`; an open popup applies the updates whose post key it holds.
 
-The stored option `useContentTokens` has no consumer in the baseline source; it does not
-control any of these paths.
+**Find Similar.** The popup sends `find_similar`; the background page stages the content
+if needed (in "url" mode by asking the instance to download it, `POST /uploads` with
+`contentUrl`; in "content" mode by fetching and sending the bytes), calls
+`POST /posts/reverse-search` with the token, and keeps the result in the registry, so that
+it survives the popup closing. A finished search is not repeated.
 
-**Find Similar.** The popup ensures a temporary-upload token exists, which in "url" mode
-asks the instance to download the URL (`POST /uploads` with `contentUrl`) and in
-"content" mode fetches and sends the bytes. It then calls `POST /posts/reverse-search`
-with the token and stores the result in the popup store. It runs entirely in the popup.
-
-Requests have no timeout. Desktop notifications after an import are off by default
+**Deadlines.** Instance requests time out after 30 seconds, the reverse search after 120,
+staging and post creation after 300, the source-site fetch after 120 (stored settings
+without an options UI). A post creation without an answer is reported as an unknown
+outcome. Desktop notifications after an import are off by default
 (`sendUploadNotifications: false`) and are independent of Firefox's notification
 permission.
 
+The stored option `useContentTokens` has no consumer; it controls none of these paths.
+
 <a id="arch-feedback-design"></a>
 
-## 3a. Reliable feedback (design, T-010)
+## 3a. Reliable feedback (T-010 design, implemented by T-011)
 
 Decided in [DEC-007](DECISIONS.md#dec-007) to fix the causes in §4; implemented by
-[T-011](TASKS.md#t-011).
+[T-011](COMPLETED_TASKS.md#t-011). §3 describes the resulting flows.
 
 **Operations live in the background page.** The background page keeps a registry of
 operations, one record per instance and post: the upload's state (as `PostUploadInfo`
@@ -133,7 +135,8 @@ unchanged and independent of the popup (REQ-016).
 These followed from reading the code. [T-005](COMPLETED_TASKS.md#t-005) tested each in
 headless Firefox 161 against the development instance on 2026-12-10, with
 `e2e/firefox/reproduce.mjs` ([DEVELOPMENT](../DEVELOPMENT.md#reproducing-in-firefox)).
-All four are confirmed; together they produce every symptom in REQUIREMENTS §1.
+All four are confirmed; together they produce every symptom in REQUIREMENTS §1. T-011
+fixed each of them (§3a).
 
 - **H1, confirmed.** A result broadcast while the popup is closed has no listener: the
   background's `set_post_upload_info` is rejected with "Could not establish connection.

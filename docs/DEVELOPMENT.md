@@ -74,8 +74,9 @@ token created for it in the instance's account settings.
 ## Reproducing in Firefox
 
 `e2e/firefox/reproduce.mjs` drives the production build in headless Firefox against the
-development instance, with no window and no manual step (T-005). It reproduces the popup
-feedback failures, runs control cases, and checks behaviors only a running browser shows.
+development instance, with no window and no manual step. It checks the popup feedback
+cases that T-005 reproduced and T-011 fixed, control cases, and behaviors only a running
+browser shows (T-006's console, T-008's tag import and sources).
 
 ```bash
 pnpm build
@@ -84,9 +85,10 @@ pnpm e2e:firefox --credentials ../nekomaru/dev/local/credentials.json hung-impor
 ```
 
 Options: `--instance` (default <http://127.0.0.1:8180>), `--firefox` (default
-`/usr/bin/firefox`), `--hang-seconds` (default 60), `--port` (BiDi, default 9333). Each
-line of output is a scenario: `ok` or `FAILED` for controls and checks, `REPRODUCED` or
-`not reproduced` for a defect; the exit status is 1 if a control or check failed.
+`/usr/bin/firefox`), `--deadline` (the request deadline the run stores, in seconds,
+default 8, at least 6), `--port` (BiDi, default 9333). Each line of output is a scenario,
+`ok` or `FAILED`; the exit status is 1 if any failed. The version that reproduced the
+defects is the one committed with T-005.
 
 What it does, so that nothing it touches is a surprise:
 

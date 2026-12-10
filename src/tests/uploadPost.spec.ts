@@ -2,6 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { MicroTag, Tag, TagCategory } from "~/api/models";
 import {
   BrowserCommand,
+  FindSimilarCommandData,
+  GetOperationsCommandData,
   PoolDetails,
   PostUpdateCommandData,
   PostUploadCommandData,
@@ -22,6 +24,8 @@ const POST_ID = 41;
 const ext = vi.hoisted(() => ({
   listener: undefined as ((cmd: unknown) => Promise<unknown>) | undefined,
   infos: [] as PostUploadInfo[],
+  messages: [] as { name: string; data: any }[],
+  headersHook: undefined as ((details: unknown) => unknown) | undefined,
 }));
 
 vi.hoisted(() => {
@@ -32,16 +36,26 @@ vi.hoisted(() => {
           ext.listener = fn;
         },
       },
-      sendMessage: async (cmd: { name: string; data: { info: PostUploadInfo } }) => {
-        if (cmd.name == "set_post_upload_info") {
-          // The handler mutates and resends one object, so record a copy of each message.
-          ext.infos.push(JSON.parse(JSON.stringify(cmd.data.info)));
+      sendMessage: async (cmd: { name: string; data: { upload?: PostUploadInfo } }) => {
+        ext.messages.push(JSON.parse(JSON.stringify(cmd)));
+        if (cmd.name == "operation_updated" && cmd.data.upload) {
+          // Record a copy of each upload state the background page publishes.
+          ext.infos.push(JSON.parse(JSON.stringify(cmd.data.upload)));
         }
       },
       getURL: (path: string) => path,
     },
     notifications: { onClicked: { addListener: () => undefined }, create: () => undefined, clear: () => undefined },
     tabs: { create: () => undefined },
+    // The dev-mode content script loader runs too, because vitest sets import.meta.hot.
+    webNavigation: { onCommitted: { addListener: () => undefined } },
+    webRequest: {
+      onBeforeSendHeaders: {
+        addListener: (fn: (details: unknown) => unknown) => {
+          ext.headersHook = fn;
+        },
+      },
+    },
   };
   (globalThis as Record<string, unknown>).browser = browserFake;
   (globalThis as Record<string, unknown>).__browserFake = browserFake;
@@ -138,6 +152,7 @@ class FakeInstance {
   getPools = vi.fn(async () => ({ query: "", offset: 0, limit: 1, total: 0, results: [] }));
   createPool = vi.fn(async () => ({}));
   updatePost = vi.fn(async () => ({}));
+  reverseSearchToken = vi.fn(async (_token: string): Promise<any> => ({ exactPost: undefined, similarPosts: [] }));
   uploadTempFile = vi.fn(
     async (_url: string, _mode: unknown, onFetch?: (finalUrl: string, redirected: boolean) => void) => {
       onFetch?.(_url, false);
@@ -188,6 +203,8 @@ function scrapedPost(tags: TagDetails[], pools: PoolDetails[] = []): ScrapedPost
     pools,
     instanceSpecificData: {},
     contentUrl: "https://source.example/image.png",
+    // The background page keeps operations by key; each test's post has its own.
+    key: `post-${Math.random()}`,
   } as unknown as ScrapedPostDetails;
 }
 
@@ -202,6 +219,7 @@ const site = {
 
 async function upload(post: ScrapedPostDetails, setTagCategories = true): Promise<PostUploadInfo> {
   ext.infos = [];
+  ext.messages = [];
   const data = new PostUploadCommandData(post, site, false, setTagCategories);
   await ext.listener?.(new BrowserCommand("upload_post", data));
   return ext.infos[ext.infos.length - 1];
@@ -441,15 +459,18 @@ describe("uploading a post with typed tags", () => {
     expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 1, totalChanged: 0 });
   });
 
-  // Reproduces IMPORT-001 hypothesis H3 (T-005). It is expected to fail until the feedback
-  // fix: today a pool failure after the post was created is reported as a failed upload.
-  it.fails("keeps the post uploaded when adding it to a pool fails afterwards", async () => {
-    instance.getPools.mockRejectedValue({ name: "ServerError", title: "", description: "Pool lookup failed." });
+  // IMPORT-001 hypothesis H3 (T-005), fixed by T-011: steps after creation never fail it.
+  it("keeps the post uploaded when adding it to a pool fails afterwards", async () => {
+    instance.getPools.mockRejectedValueOnce({ name: "ServerError", title: "", description: "Pool lookup failed." });
 
-    const info = await upload(scrapedPost([], [new PoolDetails(["some_pool"])]));
+    const info = await upload(scrapedPost([], [new PoolDetails(["first_pool"]), new PoolDetails(["second_pool"])]));
 
     expect(instance.createPost).toHaveBeenCalledTimes(1);
     expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
+    expect(info.error).toBeUndefined();
+    expect(info.poolsError).toBe("Couldn't add the post to the pool 'first_pool': Pool lookup failed.");
+    // The next pool is still tried.
+    expect(instance.createPool).toHaveBeenCalledWith("second_pool", "default", [POST_ID]);
   });
 
   it("keeps the post uploaded and adds it to its pool when the category lookup fails", async () => {
@@ -855,6 +876,152 @@ describe("sending a post's source (T-008, SEC-001)", () => {
 
       expect(instance.uploadTempFile).not.toHaveBeenCalled();
       expect(instance.createPost).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe("operations kept in the background page (T-011)", () => {
+  const send = (name: string, data: unknown) => ext.listener?.(new BrowserCommand(name as never, data)) as Promise<any>;
+  const operations = (post: ScrapedPostDetails) =>
+    send("get_operations", new GetOperationsCommandData([site.id], [post.key]));
+
+  it("publishes each change under the post's key, and gives it to a popup that asks later", async () => {
+    const post = scrapedPost([]);
+    const info = await upload(post);
+
+    expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
+    expect(ext.messages.every((m) => m.name == "operation_updated" && m.data.postKey == post.key)).toBe(true);
+    const records = await operations(post);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ instanceId: site.id, upload: { state: "uploaded", instancePostId: POST_ID } });
+    expect(await send("get_operations", new GetOperationsCommandData([site.id], ["another key"]))).toEqual([]);
+  });
+
+  for (const [label, error] of [
+    [
+      "times out",
+      { name: "TimeoutError", title: "Timed out", description: "The instance didn't answer within 300 seconds." },
+    ],
+    [
+      "cannot be reached",
+      { name: "NetworkError", title: "No connection", description: "The instance could not be reached." },
+    ],
+  ] as const) {
+    it(`reports an unknown outcome when post creation ${label}`, async () => {
+      instance.createPost.mockRejectedValue(error);
+
+      const info = await upload(scrapedPost([]));
+
+      expect(info).toEqual({ state: "unknown", error: error.description });
+    });
+  }
+
+  it("still reports an instance error as a failed upload", async () => {
+    instance.createPost.mockRejectedValue({ name: "ServerError", title: "", description: "Broken." });
+    expect(await upload(scrapedPost([]))).toMatchObject({ state: "error", error: "Broken." });
+  });
+
+  it("keeps the exact duplicate an upload ran into", async () => {
+    instance.createPost.mockRejectedValue({
+      name: "PostAlreadyUploadedError",
+      title: "",
+      description: "Already uploaded.",
+      otherPostId: 12,
+    });
+    const post = scrapedPost([]);
+
+    expect(await upload(post)).toMatchObject({ state: "error" });
+    expect((await operations(post))[0].exactPostId).toBe(12);
+  });
+
+  it("stages content here, sending the post's referrer only with that fetch", async () => {
+    const post = Object.assign(scrapedPost([]), { uploadMode: "content", referrer: "https://source.example/post/1" });
+    let headersDuringFetch: unknown;
+    instance.uploadTempFile.mockImplementationOnce(async (url, _mode, onFetch) => {
+      headersDuringFetch = ext.headersHook?.({ url, requestHeaders: [] });
+      onFetch?.(url, false);
+      return { token: "staged-here" };
+    });
+
+    await upload(post);
+
+    expect(headersDuringFetch).toEqual({
+      requestHeaders: [{ name: "Referer", value: "https://source.example/post/1" }],
+    });
+    expect(ext.headersHook?.({ url: post.contentUrl, requestHeaders: [] })).toEqual({});
+    expect(instance.createPost.mock.calls[0][1]).toBe("staged-here");
+  });
+
+  describe("Find Similar", () => {
+    const findSimilar = (post: ScrapedPostDetails) => send("find_similar", new FindSimilarCommandData(post, site));
+
+    it("stages, searches and keeps the result with the exact match", async () => {
+      instance.reverseSearchToken.mockResolvedValue({
+        exactPost: { id: 7 },
+        similarPosts: [
+          { post: { id: 7 }, distance: 0 },
+          { post: { id: 8 }, distance: 0.2 },
+        ],
+      });
+      const post = scrapedPost([]);
+
+      const record = await findSimilar(post);
+
+      expect(instance.reverseSearchToken).toHaveBeenCalledWith("restaged-token");
+      expect(record).toMatchObject({
+        exactPostId: 7,
+        similar: {
+          state: "done",
+          result: {
+            exactPostId: 7,
+            similarPosts: [
+              { postId: 7, distance: 0 },
+              { postId: 8, distance: 0.2 },
+            ],
+          },
+        },
+      });
+      expect(ext.messages.at(-1)).toMatchObject({ name: "operation_updated", data: { similar: { state: "done" } } });
+    });
+
+    it("does not search again once it has a result", async () => {
+      const post = scrapedPost([]);
+      await findSimilar(post);
+      await findSimilar(post);
+
+      expect(instance.reverseSearchToken).toHaveBeenCalledTimes(1);
+      expect(instance.uploadTempFile).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a failure as text and searches again when asked", async () => {
+      instance.reverseSearchToken.mockRejectedValueOnce({
+        name: "TimeoutError",
+        title: "",
+        description: "No answer in time.",
+      });
+      const post = scrapedPost([]);
+
+      expect(await findSimilar(post)).toMatchObject({ similar: { state: "error", error: "No answer in time." } });
+      expect(await findSimilar(post)).toMatchObject({ similar: { state: "done" } });
+    });
+
+    it("lets a later upload use its staged file and filter what staging fetched", async () => {
+      const post = Object.assign(scrapedPost([]), {
+        uploadMode: "content",
+        source: "https://cdn.example/final.png\nhttps://booru.example/posts/7",
+      });
+      instance.uploadTempFile.mockImplementationOnce(async (_url, _mode, onFetch) => {
+        onFetch?.("https://cdn.example/final.png", false);
+        return { token: "from-search" };
+      });
+
+      await findSimilar(post);
+      // The popup sends its own copy of the post, without what the background page fetched.
+      await upload(Object.assign(scrapedPost([]), { key: post.key, uploadMode: "content", source: post.source }));
+
+      expect(instance.uploadTempFile).toHaveBeenCalledTimes(1);
+      expect(instance.createPost.mock.calls[0][1]).toBe("from-search");
+      expect((instance.createPost.mock.calls[0][2] as { source: string }).source).toBe("https://booru.example/posts/7");
     });
   });
 });

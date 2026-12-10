@@ -13,30 +13,7 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## Phase 2 — Reliable feedback (IMPORT-001)
 
-<a id="t-011"></a>
-
-## T-011 — Implement reliable feedback for imports and Find Similar
-
-**Status:** Ready
-**Owner:** Implementer
-**Phase:** 2
-**Depends on:** T-010
-**Relevant context:** REQ-010 to REQ-018; ARCHITECTURE [§3a](ARCHITECTURE.md#arch-feedback-design);
-[DEC-007](DECISIONS.md#dec-007)
-**Risk:** Medium — moves Find Similar and staging into the background page
-
-### Acceptance criteria
-
-- The design in ARCHITECTURE §3a is implemented: background operation registry keyed by
-  page and content URL, `get_operations` on opening, updates applied by key, Find Similar
-  and staging in the background with the `Referer` hook, deadlines with an unknown outcome
-  for post creation, pools that never fail the upload, errors shown as text.
-- `pnpm e2e:firefox` shows every scenario that was `REPRODUCED` in T-005 as fixed, with
-  the controls and checks still `ok`; the harness's expectations are updated to the
-  fixed behavior.
-- The expected-failure unit test for pools becomes a normal test, and unit tests cover the
-  registry, key matching, deadlines and the unknown outcome.
-- Lint, tests, the build and `web-ext lint` pass.
+No open task: T-005, T-010 and T-011 are complete and await the combined review.
 
 ---
 

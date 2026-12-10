@@ -7,6 +7,8 @@ import {
   type SetPostUploadInfoData,
   type SzuruSiteConfig,
   type TagCategoryColor,
+  type RequestTimeouts,
+  defaultTimeouts,
 } from "~/models";
 import { useStorageLocal } from "~/composables/useStorageLocal";
 
@@ -43,6 +45,8 @@ export const cfg = useStorageLocal(
     },
     tagCategories: [] as Array<TagCategoryColor>,
     tagIgnores: [] as Array<TagDetails>,
+    /** Request deadlines in seconds; no options UI (ARCHITECTURE §3a). */
+    timeouts: { ...defaultTimeouts } as RequestTimeouts,
   },
   {
     mergeDefaults(storageValue, defaults) {

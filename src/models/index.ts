@@ -54,6 +54,8 @@ export class InstanceSpecificData {
   genericError?: string;
   reverseSearchResult?: SimpleImageSearchResult;
   uploadState?: PostUploadInfo;
+  /** Find Similar's state, as the background page reports it (T-011). */
+  similarState?: "searching" | "done" | "error";
 }
 
 type MappedInstanceSpecificData = {
@@ -62,6 +64,11 @@ type MappedInstanceSpecificData = {
 
 export class ScrapedPostDetails {
   id = window.crypto.randomUUID();
+  /**
+   * The same on every scrape of the same page: the background page keeps operations under
+   * it, so that a reopened popup finds them (see ~/operations).
+   */
+  key = "";
   name = "";
   tags: TagDetails[] = [];
   pools: PoolDetails[] = [];
@@ -117,7 +124,8 @@ export class SimilarPostInfo {
   ) {}
 }
 
-export type PostUploadState = "uploading" | "uploaded" | "error";
+/** "unknown": the instance did not answer post creation, so the post may exist (REQ-015). */
+export type PostUploadState = "uploading" | "uploaded" | "error" | "unknown";
 
 export class PostUploadInfo {
   state: PostUploadState = "uploading";
@@ -139,7 +147,23 @@ export class PostUploadInfo {
   tagImport?: import("~/tagImport").TagImportReport;
   /** Set when the instance's tag import setting could not be read. */
   tagImportUnknown?: boolean;
+  /** Pools the post could not be added to, after it was created. */
+  poolsError?: string;
 }
+
+/** Request deadlines in seconds (ARCHITECTURE §3a). Stored settings without an options UI. */
+export interface RequestTimeouts {
+  /** Instance reads and small writes. */
+  read: number;
+  /** The reverse search. */
+  search: number;
+  /** File staging and post creation, which may make the instance download a file. */
+  write: number;
+  /** Fetching the content from the source site to stage it. */
+  fetch: number;
+}
+
+export const defaultTimeouts: RequestTimeouts = { read: 30, search: 120, write: 300, fetch: 120 };
 
 export type BrowserCommandName =
   | "grab_post"
@@ -148,7 +172,10 @@ export type BrowserCommandName =
   | "set_exact_post_id"
   | "update_post"
   | "set_post_update_info"
-  | "fetch";
+  | "fetch"
+  | "find_similar"
+  | "get_operations"
+  | "operation_updated";
 
 export class BrowserCommand<T = any> {
   name: BrowserCommandName;
@@ -166,6 +193,22 @@ export class PostUploadCommandData {
     public readonly selectedSite: SzuruSiteConfig,
     public readonly sendNotifications: boolean,
     public readonly setTagCategories: boolean = true,
+    public readonly timeouts?: RequestTimeouts,
+  ) {}
+}
+
+export class FindSimilarCommandData {
+  constructor(
+    public readonly post: ScrapedPostDetails,
+    public readonly selectedSite: SzuruSiteConfig,
+    public readonly timeouts?: RequestTimeouts,
+  ) {}
+}
+
+export class GetOperationsCommandData {
+  constructor(
+    public readonly instanceIds: string[],
+    public readonly postKeys: string[],
   ) {}
 }
 

@@ -574,9 +574,111 @@ page it shows, which requests get which timeouts, and how an unknown outcome is 
 The design is ARCHITECTURE [§3a](ARCHITECTURE.md#arch-feedback-design), decided as
 [DEC-007](DECISIONS.md#dec-007) under the maintainer's delegation. It states what the user
 sees for each T-005 scenario, keeps notifications independent, and defines
-[T-011](TASKS.md#t-011), whose criteria require every reproduced scenario of the Firefox
+[T-011](#t-011), whose criteria require every reproduced scenario of the Firefox
 harness and the expected-failure unit test to pass after the fix.
 
 **Review:** part of the maintainer's combined review.
+
+---
+
+<a id="t-011"></a>
+
+## T-011 — Implement reliable feedback for imports and Find Similar
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 2
+**Depends on:** T-010
+**Relevant context:** REQ-010 to REQ-018; ARCHITECTURE [§3a](ARCHITECTURE.md#arch-feedback-design);
+[DEC-007](DECISIONS.md#dec-007)
+**Risk:** Medium — moves Find Similar and staging into the background page
+
+### Acceptance criteria
+
+- The design in ARCHITECTURE §3a is implemented: background operation registry keyed by
+  page and content URL, `get_operations` on opening, updates applied by key, Find Similar
+  and staging in the background with the `Referer` hook, deadlines with an unknown outcome
+  for post creation, pools that never fail the upload, errors shown as text.
+- `pnpm e2e:firefox` shows every scenario that was `REPRODUCED` in T-005 as fixed, with
+  the controls and checks still `ok`; the harness's expectations are updated to the
+  fixed behavior.
+- The expected-failure unit test for pools becomes a normal test, and unit tests cover the
+  registry, key matching, deadlines and the unknown outcome.
+- Lint, tests, the build and `web-ext lint` pass.
+
+### Closure — 2026-12-10
+
+**Outcome.** The design in ARCHITECTURE [§3a](ARCHITECTURE.md#arch-feedback-design) is
+implemented; §3 describes the resulting flows.
+
+- `src/operations.ts`: the bounded registry (200 records, 24 hours), post keys from page
+  URL, scraped content URL and name, and `applyRecord`, which shows a record on the
+  popup's posts with its key.
+- `src/background/main.ts`: every upload and search change is published under the post's
+  key as `operation_updated`, ignoring a missing popup; `get_operations` and `find_similar`
+  are handled; content is staged in the background with the post's `Referer` through its
+  own `webRequest` hook, and what staging fetched is kept with the operation, so that a
+  later upload still filters those URLs from the source (SEC-001); an expired token is
+  staged again once for the search as for the upload; pools are tried one by one and
+  their failures shown as `poolsError`; a timeout or lost connection on post creation is
+  the `unknown` state.
+- `src/api/index.ts` and `src/api/errors.ts`: per-request deadlines (`read` 30 s, `search`
+  120 s, `write` 300 s, source `fetch` 120 s, stored as `timeouts` without an options UI)
+  and plain `TimeoutError` and `NetworkError` objects in the instance's error shape.
+- `src/popup/`: keys are set at scraping; the popup restores operations after scraping,
+  applies updates by key, sends Import and Find Similar to the background, creates a
+  missing per-instance entry, and shows the unknown outcome, the pool warning and every
+  error as text. The old `set_post_upload_info` and `set_exact_post_id` messages are gone.
+
+**Tests.** `src/tests/operations.spec.ts` (14): the registry's limits, keys, `applyRecord`
+and the error classification. `src/tests/uploadPost.spec.ts` gains 11 cases through the
+background handler: publishing by key and `get_operations`, the unknown outcome for a
+timeout and for no connection, an instance error still failing, the duplicate kept,
+staging with the `Referer` only during its fetch, and Find Similar's result, its single
+run, its failure and retry, and a later upload reusing its token and filtering what it
+fetched. T-005's expected-failure pool test is now a normal test with the warning
+asserted. All 121 tests, lint, Prettier, `tsc --noEmit`, the build and `web-ext lint` (0
+errors, 12 warnings, 1 notice, the baseline) pass.
+
+**Firefox.** `e2e/firefox/reproduce.mjs` now checks the fixed behavior. Against the
+development instance with 8-second deadlines, all 17 checks are `ok`:
+
+| T-005 scenario | Now |
+|---|---|
+| close during import, reopen after | reopened popup shows "Uploaded post N" |
+| close and reopen during import | "Uploading…" on reopening, then "Uploaded post N" |
+| duplicate, popup closed and reopened | "Post already uploaded (N)" |
+| Find Similar, popup closed and reopened | "No similar posts found" |
+| instance never answers post creation | "Outcome unknown: The instance didn't answer within 8 seconds. The post may have been created; use Find similar to check." |
+| instance never answers Find Similar | "Couldn't reverse search. The instance didn't answer within 8 seconds." |
+| instance never answers file staging | "Couldn't upload post. The instance didn't answer within 8 seconds." |
+| pool lookup fails after creation | "Uploaded post N" with "Couldn't add the post to the pool '…': Injected HTTP 500." |
+| Find Similar without per-instance data | the search runs; "No similar posts found" |
+| file staging fails (HTTP 502) | "Couldn't upload post. Injected HTTP 502." |
+
+The controls (import, duplicate from another page, an answer 5 seconds before the
+deadline, an instance error, notifications off and on), T-008's tag import and source
+checks and the console token check stay `ok`. In the first full run the two
+close-and-reopen scenarios still used 8- and 10-second instance delays, so post creation
+hit the 8-second deadline and the popup reported an unknown outcome, correctly, since the
+instance created the post after the extension gave up; with delays below the deadline both
+pass.
+
+**Requirements.** REQ-010 (confirmation with a link) and REQ-011 (duplicate with a link):
+the import and duplicate checks. REQ-012 (Find Similar always ends): the reopen, hung and
+missing-entry checks. REQ-013 (no silent failure): the failed import, staging and pool
+checks. REQ-014 (pending shown): "Uploading…" and "Searching for similar posts…", also on
+reopening. REQ-015 (unknown outcome): the hung import. REQ-016 (notifications distinct):
+the notification check; the popup does not depend on them. REQ-017 (reopening keeps the
+result): the four close-and-reopen checks. REQ-018 (regression tests): the harness and the
+unit tests above.
+
+**Limits.** The registry is in memory: a browser restart or add-on reload during an
+operation loses it (persistent history is Phase 4). The harness opens the popup page in a
+tab, not Firefox's toolbar popup; both load the same page and close the same way. The
+harness needs Firefox and the development instance, so it is not in CI.
+
+**Review:** part of the maintainer's combined review; Phase 2's exit also needs it.
 
 ---

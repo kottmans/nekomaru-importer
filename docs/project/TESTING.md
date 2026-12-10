@@ -161,9 +161,9 @@ named explicitly.
 
 ## 9. Known gaps
 
-- Unit tests cover the tag-category step, tag import, attribution, logging and the
-  background upload handler (T-006 to T-009); the popup and options components have no
-  tests. At the baseline a component test imported a missing `Logo.vue` and failed; T-004
+- Unit tests cover the tag-category step, tag import, attribution, logging, the
+  background upload and search handlers and the operation registry (T-006 to T-011); the
+  popup and options components have no tests. At the baseline a component test imported a missing `Logo.vue` and failed; T-004
   removed it, because it tested nothing that exists.
 - `web-ext lint` at the baseline: 0 errors, 12 warnings (9 unsafe `innerHTML`
   assignments, 2 icon sizes, 1 use of eval) and 1 notice: the manifest lacks the
@@ -171,7 +171,8 @@ named explicitly.
   before signing (Phase 5).
 - prettier flags upstream's `pnpm-lock.yaml` and `pnpm-workspace.yaml`; they are left as
   upstream has them.
-- No unit test exercises popup messaging or the API client; the Firefox harness covers
-  messaging end to end, but not in CI.
+- The popup and options components and the API client's HTTP layer have no unit tests;
+  the background page's operations, the registry and the error classification do
+  (T-011), and the Firefox harness covers the popup end to end, but not in CI.
 - CI (`.github/workflows/ci.yaml`) runs lint, tests, the build and `web-ext lint`. The
   Firefox harness needs Firefox and a running development instance, so it runs locally.
