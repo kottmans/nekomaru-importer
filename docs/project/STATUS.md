@@ -35,7 +35,8 @@ Nothing in progress.
    the maintainer scheduled, then T-005 against the Nekomaru development instance
    (nekomaru T-003, complete).
 2. [T-007](TASKS.md#t-007) carries tag types into instances whose default category is
-   not named `default` (REQ-020, required by the maintainer on 2026-12-10).
+   not named `default`, under an option (REQ-020, REQ-022; required by the maintainer on
+   2026-12-10). T-008 later hands the rules to an instance that offers them (REQ-021).
 
 ## Current risks
 

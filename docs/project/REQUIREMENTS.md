@@ -62,6 +62,8 @@ matches upstream issue #50; its cause has not been reproduced.
 | ID | Requirement | Source |
 |---|---|---|
 | REQ-020 | Every scraped tag is imported, and each tag's type at the source becomes its category on the instance when the instance has a category of that name, whatever the instance's default category is called. A tag that already has a non-default category is never changed. | Maintainer (2026-12-10) |
+| REQ-021 | Tag import works as the instance's own import of submitted links does: the same category rule, Danbooru's naming with the instance's aliases, and the same setting to enable or disable it (nekomaru REQ-030 to REQ-032). | Maintainer (2026-12-10) |
+| REQ-022 | Against an instance that does not offer this, the extension applies REQ-020 itself, under an option of its own that enables or disables carrying tag types over. | Planner |
 
 <a id="req-history"></a>
 

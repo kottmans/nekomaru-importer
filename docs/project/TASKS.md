@@ -85,8 +85,8 @@ console output that can contain the instance configuration.
 **Owner:** Implementer
 **Phase:** 2 (carried in; not a Phase 2 deliverable)
 **Depends on:** T-002
-**Relevant context:** REQ-020; upstream issue #65; nekomaru REQ-030 and T-017, which give
-pasted links the same behavior on the server
+**Relevant context:** REQ-020, REQ-022; upstream issue #65; T-008, which later hands the
+rules to an instance that offers them
 **Risk:** Low — one comparison in the post-upload tag update, and two display checks
 **Required checks:** lint, tests, build
 
@@ -104,3 +104,28 @@ checks that assume the same name (`src/utils.ts`, `src/options/App.vue`).
   imported post's new tags get those categories; tags already in a non-default category
   are unchanged; types with no matching category stay in the default category.
 - Automated tests cover a default category named `default` and one with another name.
+- An option, on by default, enables or disables carrying tag types over; with it off, no
+  tag's category is changed.
+
+---
+
+## Phase 4 — Operation history and import improvements
+
+<a id="t-008"></a>
+
+## T-008 — Use the instance's tag import when it offers one
+
+**Status:** Proposed
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-007; nekomaru T-017 (the instance's rules, setting and additive API)
+**Relevant context:** REQ-021; nekomaru REQ-030 to REQ-032
+**Risk:** Medium — changes what the extension sends on upload; must stay compatible with
+instances that do not offer the feature (REQ-001)
+
+### Acceptance criteria
+
+To be finalized from nekomaru's approved design. At minimum: against an instance that
+offers it, the extension submits its scraped tags with their types and leaves categories,
+naming and aliases to the instance, and follows the instance's setting; against any other
+instance it behaves as T-007 left it; automated tests cover both.
