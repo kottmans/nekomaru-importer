@@ -12,3 +12,4 @@ the reviewed revisions, findings, checks and subsequent rounds.
 |---|---|---|
 | T-001 | Documentation convention and fork baseline | [T-001 review](reviews/T-001.md) |
 | T-004 | Replace the upstream CI workflow and enable Actions | [T-004 review](reviews/T-004.md) |
+| T-007 | Carry tag types into instances whose default category has another name | [T-007 review](reviews/T-007.md) |
