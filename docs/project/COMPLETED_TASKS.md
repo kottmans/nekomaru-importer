@@ -335,7 +335,7 @@ category in its own colour, as the instance does.
 
 ## T-006 — Stop writing credentials to the console
 
-**Status:** Complete; its review is part of the maintainer's combined review
+**Status:** Complete; review round 2 correction made (T-006-F002), awaiting its verification
 **Completed:** 2026-12-09
 **Owner:** Implementer
 **Phase:** 2 (first task of the phase)
@@ -411,6 +411,47 @@ shows the instance's own text through `getErrorMessage`.
   line. It does not depend on the Axios configuration tests.
 
 **Mutation check:** all 5 fail against the previous formatter.
+
+### Review round 2 correction — 2026-12-10
+
+[T-006-F002](reviews/T-006.md#round-2): `requestError` returned an Axios error unchanged
+when it was neither the instance's error nor an unanswered request, for example an HTTP 500
+with an HTML body. That error carries its request configuration, `Authorization` header
+included. The merge popup's post load had no error handler, and its staging rethrew. Vue's
+production build writes an unhandled component error to the console as the object itself.
+
+- **No Axios error leaves the API client.** `requestError` now turns every remaining Axios
+  failure into a plain error in the instance's shape: `RequestError` ("The instance
+  answered HTTP 500.", or "The request to the instance failed." without a response) or,
+  for a request the extension cancelled, `CanceledError`. Each keeps only the request
+  description of round 1, in its non-enumerable property. Browser `fetch` errors, which
+  carry no credentials, are unchanged.
+- **The merge popup handles its failures.** A failed post load shows "Couldn't load post
+  N." with the error's message, a failed staging shows "Couldn't upload content.", and a
+  failed hand-off to the background page marks that merge as failed. Each is logged with
+  `describeError`.
+- **Every page logs an unhandled error safely.** `setupApp`, used by the popup and the
+  options page, sets Vue's `errorHandler` to `logUnhandledError`, which writes only
+  `describeError` of the error.
+- The tag and pool autocomplete lookups had no error handling either. They now ignore a
+  query that a newer one cancelled and log any other failure with `describeError`.
+
+**Tests:** `src/tests/requestErrors.spec.ts` (8) runs the real API client over Axios with
+only its network adapter replaced, so the errors are the ones Axios builds, with the
+`Authorization` header in their configuration:
+- an HTTP 500 with an HTML body, an HTTP 418 with a JSON body that is not the instance's
+  error, a request Axios could not make, a cancelled request and the instance's own error.
+  Each error, inspected with non-enumerable properties, holds neither the synthetic token
+  nor its Base64 form.
+- the merge popup mounted with that client: the failed post load and the failed staging
+  are shown, and no console call holds the token. The mount writes an unhandled error to
+  the console as Vue's production build does.
+- `setupApp` installs `logUnhandledError`, which logs a raw Axios error by its request
+  description only.
+
+**Mutation check:** against the previous source, 6 of the 8 fail. They still fail with
+only their leak assertions kept, both merge paths included. The cancelled request and the
+instance's own error never carried the request, so they pass on both.
 
 ---
 

@@ -138,7 +138,11 @@ each pool is tried, and failures are shown as a warning under the confirmation.
 
 **Errors are shown as text.** Every popup status uses `getErrorMessage`, so an error object
 is shown by its description or message. The console gets only the error's name and the
-request's method, endpoint and status (`describeError`, T-006), never that text.
+request's method, endpoint and status (`describeError`, T-006), never that text. No Axios
+error, which carries the `Authorization` header in its configuration, leaves the API
+client: `requestError` turns each into the instance's own error, an unanswered error, a
+`RequestError` or a `CanceledError`. The popup and options page set Vue's `errorHandler`,
+so an error no component handles is logged by `describeError` too.
 
 **What the user sees, per T-005 scenario:** closing the popup during an import, then
 reopening it, shows "Uploading…" while it runs and the confirmation or error when it ends;

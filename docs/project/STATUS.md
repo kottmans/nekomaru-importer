@@ -1,7 +1,7 @@
 # Project Status — Nekomaru Importer
 
 **Current phase:** Phase 2 — Reliable feedback (IMPORT-001)
-**Overall state:** Phase 2 implemented: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox; combined review round 1 corrections made, awaiting the focused re-review
+**Overall state:** Phase 2 implemented: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox; the combined review approved every task except T-006, whose round 2 Critical finding is corrected and awaits verification
 **Last updated:** 2026-12-10
 **Last verified against repository:** 2026-12-10 (`main` at `ad5291f`, local)
 **Owner:** Planner; task owners update their own entries
@@ -55,10 +55,11 @@
 
 ## Next
 
-1. The focused re-review of the round 1 corrections, which Phase 2's exit needs. Round 1
-   of the combined review ([index](REVIEWS.md)) approved T-009 and T-010 and requested
-   changes in T-005, T-006, T-008 (one Critical finding) and T-011; each correction is
-   recorded in its task. Then Phase 4 scoping.
+1. Verification of the T-006-F002 correction, the one finding that blocks Phase 2's exit.
+   Round 2 of the combined review ([index](REVIEWS.md)), the last correction round,
+   approved T-005, T-008 and T-011 (T-009 and T-010 in round 1) and found the Critical
+   T-006-F002; its correction is recorded in [T-006](COMPLETED_TASKS.md#t-006). Then
+   Phase 4 scoping.
 2. After the review and the maintainer's approval, a push of T-005 to T-011.
 
 ## Current risks
@@ -66,6 +67,7 @@
 - **Operation results are kept in memory.** Since T-011, a browser restart or add-on reload
   during an import or search loses its result; persistent history is Phase 4.
 - **API tokens reached the console** through logged commands and request errors. Fixed in
-  T-006, pending the combined review and a push (`SECURITY.md`).
+  T-006; the round 2 correction (no Axios error leaves the API client) awaits verification
+  and a push (`SECURITY.md`).
 - **API tokens are stored unencrypted** in extension local storage (`SECURITY.md`).
 - **The add-on ID is permanent** once a build is signed with it; it is undecided.

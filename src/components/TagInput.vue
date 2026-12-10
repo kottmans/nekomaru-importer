@@ -4,6 +4,8 @@ import { TagDetails } from "~/models";
 import { encodeTagName, getTagClasses } from "~/utils";
 import SzurubooruApi from "~/api";
 import { CancelToken } from "axios";
+import { CANCELED } from "~/api/errors";
+import { describeError } from "~/logging";
 
 const autocompleteItems = ref<TagDetails[]>([]);
 
@@ -22,7 +24,16 @@ function addTagFromCurrentInput(input: string) {
 
 async function autocompletePopulator(input: string, ct: CancelToken) {
   const query = decodeURIComponent(`*${encodeTagName(input)}* sort:usages`);
-  const res = await props.szuru?.getTags(query, 0, 100, ["names", "category", "usages", "implications"], ct);
+  let res;
+  try {
+    res = await props.szuru?.getTags(query, 0, 100, ["names", "category", "usages", "implications"], ct);
+  } catch (ex) {
+    // A query a newer one cancelled needs no report.
+    if ((ex as { name?: unknown })?.name != CANCELED) {
+      console.error(`Couldn't look up tags: ${describeError(ex)}`);
+    }
+    return;
+  }
 
   if (res) {
     // TODO: Maybe search on hamming distance or something?

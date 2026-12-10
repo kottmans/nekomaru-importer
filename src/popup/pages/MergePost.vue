@@ -5,7 +5,8 @@ import { Post, UpdatePostRequest } from "~/api/models";
 import { isMobile } from "~/env";
 import { BrowserCommand, PostUpdateCommandData, TagDetails } from "~/models";
 import { cfg, useMergeStore, usePopupStore } from "~/stores";
-import { emptyPost, ensurePostHasContentToken, getUrl } from "~/utils";
+import { emptyPost, ensurePostHasContentToken, getErrorMessage, getUrl } from "~/utils";
+import { describeError } from "~/logging";
 import { mergedSource, sourceToSend } from "~/attribution";
 
 const props = defineProps(["siteId", "postId"]);
@@ -131,7 +132,13 @@ async function mergeChanges() {
   if (imageToKeep.value == "new") {
     // In practice this should not be needed, because finding similar posts requires the use of content tokens.
     // So if a similar post is found, it means that a contentToken has already been set.
-    await ensurePostHasContentToken(szuru, scrapedPost, cfg);
+    try {
+      await ensurePostHasContentToken(szuru, scrapedPost, cfg);
+    } catch (ex) {
+      console.error(`Couldn't upload content: ${describeError(ex)}`);
+      merge.genericError = "Couldn't upload content. " + getErrorMessage(ex);
+      return;
+    }
     req.contentToken = scrapedPost.instanceSpecificData[cfg.value.selectedSiteId!].contentToken!;
   }
 
@@ -161,15 +168,22 @@ async function mergeChanges() {
     return;
   }
 
+  const operationId = `merge-${existingPostRo.id}`;
   merge.uploadInfo.push({
     instanceId: szuruConfig.id,
-    postId: `merge-${existingPostRo.id}`,
+    postId: operationId,
     info: { state: "uploading", instancePostId: existingPostRo.id },
   });
 
   const cmdData = new PostUpdateCommandData(existingPostRo.id, req, szuruConfig);
   const cmd = new BrowserCommand("update_post", cmdData);
-  await browser.runtime.sendMessage(cmd);
+  try {
+    await browser.runtime.sendMessage(cmd);
+  } catch (ex) {
+    console.error(`Couldn't send the merge: ${describeError(ex)}`);
+    const entry = merge.uploadInfo.find((x) => x.postId == operationId);
+    if (entry) entry.info = { state: "error", error: getErrorMessage(ex) };
+  }
 }
 
 watch(
@@ -221,7 +235,13 @@ onMounted(async () => {
   merge.genericError = undefined;
 
   // Load existing post data.
-  existingPostRo = await szuru?.getPost(props.postId);
+  try {
+    existingPostRo = await szuru?.getPost(props.postId);
+  } catch (ex) {
+    console.error(`Couldn't load the post: ${describeError(ex)}`);
+    merge.genericError = `Couldn't load post ${props.postId}. ` + getErrorMessage(ex);
+    return;
+  }
 
   if (existingPostRo) {
     post.value = cloneDeep(existingPostRo);
