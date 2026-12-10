@@ -140,5 +140,7 @@ From nekomaru's approved design (its ARC-001 with the round 1 amendment and ARCH
   feature: the instance applies its `url_import.type_categories` mapping, its aliases and
   its naming to the types the extension sends.
 - The same applies whether the upload sends a URL or a token.
+- The extension never sends the URL it fetches content from as the post's `source`; it
+  sends the page URL it scraped, as today.
 - Automated tests cover the four cases through the background upload handler, including
   the result shown after creation.
