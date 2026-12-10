@@ -34,16 +34,49 @@ describe("readReport and describeTagImport", () => {
       created: ["a"],
       categorized: [],
       leftInDefault: [],
+      merged: [],
+      rejected: [],
     });
   });
 
-  it("describes the report and the unknown case", () => {
-    expect(describeTagImport({ created: ["a", "b"], categorized: [], leftInDefault: ["b"] })).toBe(
+  it("reads merged names and the names of rejected entries", () => {
+    const report = readReport({
+      tagImport: {
+        enabled: true,
+        merged: ["Blue Hair"],
+        rejected: [{ name: "bad name", reason: "not a valid tag name here" }, { reason: "no name" }, "loose"],
+      },
+    });
+    expect(report?.merged).toEqual(["Blue Hair"]);
+    expect(report?.rejected).toEqual(["bad name"]);
+  });
+
+  const report = (
+    fields: Partial<Record<"created" | "categorized" | "leftInDefault" | "merged" | "rejected", string[]>>,
+  ) => ({
+    created: [],
+    categorized: [],
+    leftInDefault: [],
+    merged: [],
+    rejected: [],
+    ...fields,
+  });
+
+  it("describes only what happened", () => {
+    expect(describeTagImport(report({ created: ["a", "b"], leftInDefault: ["b"] }))).toBe(
       "Imported tags: 2 tags created, 1 tag left in the default category",
     );
-    expect(describeTagImport({ created: [], categorized: ["a"], leftInDefault: [] })).toBe(
-      "Imported tags: 0 tags created, 1 tag categorized, 0 tags left in the default category",
+    expect(describeTagImport(report({ categorized: ["a"] }))).toBe("Imported tags: 1 tag categorized");
+    expect(describeTagImport(report({ created: ["a"], merged: ["A"], rejected: ["x y"] }))).toBe(
+      "Imported tags: 1 tag created, 1 tag merged with another name, 1 tag rejected as invalid names",
     );
+  });
+
+  it("shows no line when the report holds nothing", () => {
+    expect(describeTagImport(report({}))).toBeUndefined();
+  });
+
+  it("describes the unknown case", () => {
     expect(describeTagImport(undefined, true)).toContain("without its scraped tags");
     expect(describeTagImport(undefined)).toBeUndefined();
   });

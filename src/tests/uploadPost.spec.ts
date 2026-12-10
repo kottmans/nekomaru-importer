@@ -690,7 +690,13 @@ describe("uploading a post with typed tags", () => {
       expect(options).toEqual({ tagTypes: { some_artist: "artist", solo: null }, source: "" });
       expect(instance.getTagCategories).not.toHaveBeenCalled();
       expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
-      expect(info.tagImport).toEqual({ created: ["solo"], categorized: ["some_artist"], leftInDefault: ["solo"] });
+      expect(info.tagImport).toEqual({
+        created: ["solo"],
+        categorized: ["some_artist"],
+        leftInDefault: ["solo"],
+        merged: [],
+        rejected: [],
+      });
       expect(info.updateTagsState).toBeUndefined();
     });
 

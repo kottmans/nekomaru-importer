@@ -136,7 +136,7 @@ export class PostUploadInfo {
     error?: string;
   };
   /** The instance's report, when it imported the tags with their types (T-008). */
-  tagImport?: { created: string[]; categorized: string[]; leftInDefault: string[] };
+  tagImport?: import("~/tagImport").TagImportReport;
   /** Set when the instance's tag import setting could not be read. */
   tagImportUnknown?: boolean;
 }

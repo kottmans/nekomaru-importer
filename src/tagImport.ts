@@ -45,6 +45,10 @@ export interface TagImportReport {
   created: string[];
   categorized: string[];
   leftInDefault: string[];
+  /** Names that became one tag with another name, or with an existing tag. */
+  merged: string[];
+  /** Names the instance does not accept as tag names. */
+  rejected: string[];
 }
 
 /** The instance's report from a post response, if it has a usable one. */
@@ -57,7 +61,19 @@ export function readReport(response: unknown): TagImportReport | undefined {
     const value = (report as Record<string, unknown>)[key];
     return Array.isArray(value) ? value.filter((x): x is string => typeof x == "string") : [];
   };
-  return { created: list("created"), categorized: list("categorized"), leftInDefault: list("leftInDefault") };
+  const rejected = (report as { rejected?: unknown }).rejected;
+  return {
+    created: list("created"),
+    categorized: list("categorized"),
+    leftInDefault: list("leftInDefault"),
+    merged: list("merged"),
+    // Each rejected entry is { name, reason }.
+    rejected: Array.isArray(rejected)
+      ? rejected
+          .map((x) => (typeof x == "object" && x !== null ? (x as { name?: unknown }).name : undefined))
+          .filter((x): x is string => typeof x == "string")
+      : [],
+  };
 }
 
 const tags = (count: number) => `${count} tag${count == 1 ? "" : "s"}`;
@@ -71,8 +87,14 @@ export function describeTagImport(
     return "Couldn't check the instance's tag import setting, so the post was uploaded without its scraped tags.";
   }
   if (!report) return undefined;
-  const parts = [`${tags(report.created.length)} created`];
-  if (report.categorized.length) parts.push(`${tags(report.categorized.length)} categorized`);
-  parts.push(`${tags(report.leftInDefault.length)} left in the default category`);
-  return `Imported tags: ${parts.join(", ")}`;
+  const counts: [readonly string[] | undefined, string][] = [
+    [report.created, "created"],
+    [report.categorized, "categorized"],
+    [report.merged, "merged with another name"],
+    [report.rejected, "rejected as invalid names"],
+    [report.leftInDefault, "left in the default category"],
+  ];
+  const parts = counts.filter(([list]) => list?.length).map(([list, what]) => `${tags(list!.length)} ${what}`);
+  // A post without tags, or whose tags all existed already, needs no line.
+  return parts.length ? `Imported tags: ${parts.join(", ")}` : undefined;
 }

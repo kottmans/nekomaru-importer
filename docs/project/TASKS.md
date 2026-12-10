@@ -147,6 +147,18 @@ sending the source unfiltered fails 7 tests; throwing instead of retrying fails 
 tests, lint, Prettier, `tsc --noEmit`, the build and `web-ext lint` (0 errors, 12
 warnings, 1 notice, the baseline) pass.
 
-**Not verified:** a Firefox import against the development instance; the instance side of
-the contract, including its own source filtering, is verified there (nekomaru T-017 and
-F002).
+### Correction and Firefox verification — 2026-12-10
+
+The acceptance criteria ask the popup to show tags merged and rejected as well; the first
+implementation read only created, categorized and left in the default category, and an
+empty report still printed "0 tags created, 0 tags left in the default category". The
+report now carries `merged` (names) and `rejected` (the names of the instance's
+`{name, reason}` entries), and the popup line lists only non-zero counts, or nothing.
+Tests: `src/tests/tagImport.spec.ts` (8).
+
+**Verified in Firefox** (161, headless, through `e2e/firefox/reproduce.mjs` from T-005)
+against the development instance with tag import on: an artist-typed tag landed in the
+`artist` category and an untyped one in the default; a page's own URL was kept as the
+source when the image came from elsewhere, and a page whose URL is the image saved no
+source. The instance side of the contract, including its own source filtering, is verified
+there too (nekomaru T-017 and F002).
