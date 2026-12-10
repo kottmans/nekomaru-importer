@@ -149,6 +149,7 @@ export class PostUploadCommandData {
     public readonly post: ScrapedPostDetails,
     public readonly selectedSite: SzuruSiteConfig,
     public readonly sendNotifications: boolean,
+    public readonly setTagCategories: boolean = true,
   ) {}
 }
 

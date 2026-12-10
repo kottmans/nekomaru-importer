@@ -194,6 +194,7 @@ async function upload() {
       post,
       <SzuruSiteConfig>cloneDeep(selectedSite.value),
       cfg.value.sendUploadNotifications,
+      cfg.value.setTagCategories,
     );
     const cmd = new BrowserCommand("upload_post", cmdData);
     await browser.runtime.sendMessage(cmd);

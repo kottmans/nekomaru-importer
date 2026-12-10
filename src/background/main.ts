@@ -10,6 +10,7 @@ import {
 } from "~/models";
 import { PostAlreadyUploadedError, UpdatePoolRequest } from "~/api/models";
 import SzurubooruApi from "~/api";
+import { planCategoryUpdates } from "~/tagCategories";
 
 // Only on dev mode
 if (import.meta.hot) {
@@ -55,46 +56,46 @@ async function uploadPost(data: PostUploadCommandData) {
     info.instancePostId = createdPost.id;
     pushInfo();
 
-    // Find tags with "default" category and update it
-    // TODO: Make all these categories configurable
+    // Give new tags the category they have on the source site. Only tags still in the
+    // instance's default category qualify, whatever that category is named.
     const tagsWithCategory = data.post.tags.filter((x) => x.category);
-    const unsetCategoryTags = createdPost.tags
-      .filter((x) => x.category == "default")
-      .filter((x) => tagsWithCategory.some((y) => x.names.includes(y.names[0])));
-
-    if (unsetCategoryTags.length != 0) {
-      info.updateTagsState = {
-        total: unsetCategoryTags.length,
-      };
-      pushInfo();
-
-      // unsetCategoryTags is of type MicroTag[] and we need a Tag resource to update it, so let's get those
-      const query = unsetCategoryTags.map((x) => encodeTagName(x.names[0])).join();
-      const tags = (await szuru.getTags(query)).results;
+    if (data.setTagCategories !== false && tagsWithCategory.length != 0) {
       const existingCategories = (await szuru.getTagCategories()).results;
-      let categoriesChangedCount = 0;
+      const plan = planCategoryUpdates(createdPost.tags, tagsWithCategory, existingCategories);
 
-      for (const i in tags) {
-        info.updateTagsState.current = parseInt(i);
-        pushInfo();
-
-        const wantedCategory = tagsWithCategory.find((x) => tags[i].names.includes(x.names[0]))?.category;
-        if (wantedCategory) {
-          if (existingCategories.some((x) => x.name == wantedCategory)) {
-            tags[i].category = wantedCategory;
-            await szuru.updateTag(tags[i]);
-            categoriesChangedCount++;
-          } else {
-            console.log(
-              `Not adding the '${wantedCategory}' category to the tag '${tags[i].names[0]}' because the szurubooru instance does not have this category.`,
-            );
-          }
-        }
+      for (const skipped of plan.skipped) {
+        console.log(
+          `Not adding the '${skipped.category}' category to the tag '${skipped.name}' because the szurubooru instance does not have this category.`,
+        );
       }
 
-      if (categoriesChangedCount > 0) {
-        info.updateTagsState.totalChanged = categoriesChangedCount;
+      if (plan.updates.length != 0) {
+        info.updateTagsState = {
+          total: plan.updates.length,
+        };
         pushInfo();
+
+        // The post lists MicroTags, and updating a tag needs the full Tag resource.
+        const query = plan.updates.map((x) => encodeTagName(x.name)).join();
+        const tags = (await szuru.getTags(query)).results;
+        let categoriesChangedCount = 0;
+
+        for (const i in tags) {
+          info.updateTagsState.current = parseInt(i);
+          pushInfo();
+
+          const update = plan.updates.find((x) => tags[i].names.includes(x.name));
+          if (update) {
+            tags[i].category = update.category;
+            await szuru.updateTag(tags[i]);
+            categoriesChangedCount++;
+          }
+        }
+
+        if (categoriesChangedCount > 0) {
+          info.updateTagsState.totalChanged = categoriesChangedCount;
+          pushInfo();
+        }
       }
     }
 

@@ -149,6 +149,18 @@ wnd.szc_set_config_version = (v = 0) => (cfg.value.version = v);
 
             <div class="col-12 md:col-6">
               <label>
+                <input type="checkbox" v-model="cfg.setTagCategories" />
+                Give new tags their category from the source site
+              </label>
+              <p class="hint">
+                After an upload, tags still in the instance's default category get the category they have on the source
+                site, when the instance has a category with that name. Tags that already have another category are never
+                changed.
+              </p>
+            </div>
+
+            <div class="col-12 md:col-6">
+              <label>
                 <input type="checkbox" v-model="cfg.alwaysUploadAsContent" />
                 Always upload as content
               </label>

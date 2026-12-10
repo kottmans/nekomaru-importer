@@ -25,6 +25,7 @@ export const cfg = useStorageLocal(
     selectedSiteId: undefined as string | undefined,
     addTagImplications: true,
     addAllParsedTags: true,
+    setTagCategories: true,
     merge: {
       expandOptions: true,
       expandExistingTags: false,
