@@ -140,7 +140,13 @@ From nekomaru's approved design (its ARC-001 with the round 1 amendment and ARCH
   feature: the instance applies its `url_import.type_categories` mapping, its aliases and
   its naming to the types the extension sends.
 - The same applies whether the upload sends a URL or a token.
-- The extension never sends the URL it fetches content from as the post's `source`; it
-  sends the page URL it scraped, as today.
+- Before sending a post, the extension removes from its automatically composed `source`
+  every entry that is the same URL as the one it fetched or asks the instance to fetch
+  (scheme and host lowercased, default port removed, path and query equal, fragment
+  ignored), including when the scraper gives the same URL as page and media. If no entry
+  remains it sends no `source`. This holds for URL and token uploads and for every
+  instance, with or without the tag import feature. Tests with synthetic markers in the
+  fetch URL cover a coincident page and media URL and a multi-entry source holding it,
+  for both upload paths, asserting no marker in the request sent.
 - Automated tests cover the four cases through the background upload handler, including
   the result shown after creation.
