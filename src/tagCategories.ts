@@ -1,5 +1,6 @@
 import type { MicroTag, Tag, TagCategory } from "~/api/models";
 import type { PostUploadInfo, TagDetails } from "~/models";
+import { hasPercentEscape } from "~/api/paths";
 
 /** The longest error text passed on to the popup, in characters. */
 const MAX_ERROR_LENGTH = 200;
@@ -65,7 +66,7 @@ export type CategoryProgress = NonNullable<PostUploadInfo["updateTagsState"]>;
 
 /** Why a planned tag was left as it is, as a fixed phrase for the log. */
 export const unchangedReasons = {
-  unaddressable: "its name cannot be used in a request path",
+  unaddressable: "the instance cannot look up its name in a request path",
   missing: "the instance no longer has a tag by that name",
   renamed: "its names changed on the instance during the upload",
   recategorized: "its category or the instance's categories changed during the upload",
@@ -131,12 +132,10 @@ export async function applyCategoryUpdates(
       }
 
       const tag = await getTagIfFound(api, update.name);
-      if (!isTag(tag)) {
-        leave(update, "missing");
-        continue;
-      }
-      if (!sameNames(tag.names, listedNames.get(update.name))) {
-        leave(update, "renamed");
+      const found = isTag(tag);
+      if (!found || !sameNames(tag.names, listedNames.get(update.name))) {
+        // An instance that decodes the path twice looked up another name (importer T-009).
+        leave(update, hasPercentEscape(update.name) ? "unaddressable" : found ? "renamed" : "missing");
         continue;
       }
 

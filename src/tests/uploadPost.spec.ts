@@ -11,6 +11,7 @@ import {
   TagDetails,
 } from "~/models";
 import { describeCategoryProgress } from "~/tagCategories";
+import { tagPath } from "~/api/paths";
 
 // These tests drive the background page's upload handler through its message listener,
 // with the extension APIs and the szurubooru API replaced by in-memory fakes.
@@ -57,6 +58,24 @@ vi.mock("~/api", () => ({
   default: { createFromConfig: () => api.current },
 }));
 
+/** Python's `urllib.parse.unquote`: escapes to UTF-8 bytes, anything else kept. */
+function unquote(text: string): string {
+  const bytes: number[] = [];
+  const encoder = new TextEncoder();
+  for (let i = 0; i < text.length;) {
+    const hex = text.slice(i + 1, i + 3);
+    if (text[i] == "%" && /^[0-9A-Fa-f]{2}$/.test(hex)) {
+      bytes.push(parseInt(hex, 16));
+      i += 3;
+    } else {
+      const char = String.fromCodePoint(text.codePointAt(i)!);
+      bytes.push(...encoder.encode(char));
+      i += char.length;
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
 const notFound = (name: string) => ({
   name: "TagNotFoundError",
   title: "Not found",
@@ -78,6 +97,18 @@ class FakeInstance {
   }));
   tags: Tag[] = [];
   postTags: MicroTag[] = [];
+  /**
+   * How many times the server decodes a tag path: Waitress decodes it once, and upstream
+   * szurubooru decodes the route parameter again; nekomaru T-021 decodes it once only.
+   */
+  pathDecodes = 1;
+
+  /** The name the server looks up for a request to the extension's path for `name`. */
+  nameAtPath(name: string) {
+    let decoded = tagPath(name).slice("tag/".length);
+    for (let i = 0; i < this.pathDecodes; i++) decoded = unquote(decoded);
+    return decoded;
+  }
 
   createPost = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({
     id: POST_ID,
@@ -86,9 +117,9 @@ class FakeInstance {
   getInfo = vi.fn(async (): Promise<unknown> => ({ config: {} }));
   getTagCategories = vi.fn(async () => ({ results: this.categories.map((x) => ({ ...x })) }));
   getTag = vi.fn(async (name: string): Promise<unknown> => {
-    const tag = this.find(name);
+    const tag = this.find(this.nameAtPath(name));
     if (!tag) {
-      throw notFound(name);
+      throw notFound(this.nameAtPath(name));
     }
     return { ...tag, names: [...tag.names] };
   });
@@ -96,7 +127,7 @@ class FakeInstance {
     throw new Error("The category step does not search tags.");
   });
   updateTag = vi.fn(async (tag: Tag) => {
-    const stored = this.find(tag.names[0]);
+    const stored = this.find(this.nameAtPath(tag.names[0]));
     if (!stored || stored.version != tag.version) {
       throw { name: "IntegrityError", title: "Integrity violation", description: "Someone else modified this." };
     }
@@ -321,6 +352,55 @@ describe("uploading a post with typed tags", () => {
     expect(instance.storedCategory("..")).toBe("general");
     expect(instance.storedCategory("some_artist")).toBe("artist");
     expect(info.updateTagsState).toEqual({ total: 3, current: 3, unchanged: 2, totalChanged: 1 });
+  });
+
+  describe("names holding a percent escape (T-009)", () => {
+    it("categorizes them on an instance that decodes the path once", async () => {
+      instance.addTag("sample%20tag", "general");
+
+      const info = await upload(scrapedPost(typed("artist", "sample%20tag")));
+
+      expect(instance.storedCategory("sample%20tag")).toBe("artist");
+      expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 0, totalChanged: 1 });
+    });
+
+    it("reports them as unaddressable, not missing, on an instance that decodes it twice", async () => {
+      instance.pathDecodes = 2;
+      instance.addTag("sample%20tag", "general");
+
+      const info = await upload(scrapedPost(typed("artist", "sample%20tag")));
+
+      expect(instance.updateTag).not.toHaveBeenCalled();
+      expect(instance.storedCategory("sample%20tag")).toBe("general");
+      expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 1, totalChanged: 0 });
+      expect(categoryLog()).toEqual([
+        "Not adding the 'artist' category to the tag 'sample%20tag' because the instance cannot look up its name in a request path.",
+      ]);
+    });
+
+    it("leaves alone the other tag that a twice-decoded name reaches", async () => {
+      instance.pathDecodes = 2;
+      instance.addTag("x%41", "general");
+      instance.storeTag(["xA"], "general");
+
+      const info = await upload(scrapedPost(typed("artist", "x%41")));
+
+      expect(instance.updateTag).not.toHaveBeenCalled();
+      expect(instance.storedCategory("xA")).toBe("general");
+      expect(info.updateTagsState).toMatchObject({ unchanged: 1, totalChanged: 0 });
+      expect(categoryLog()).toEqual([
+        "Not adding the 'artist' category to the tag 'x%41' because the instance cannot look up its name in a request path.",
+      ]);
+    });
+
+    it("still categorizes a percent sign without an escape on either instance", async () => {
+      instance.pathDecodes = 2;
+      instance.addTag("100%", "general");
+
+      await upload(scrapedPost(typed("artist", "100%")));
+
+      expect(instance.storedCategory("100%")).toBe("artist");
+    });
   });
 
   it("moves every planned tag when there are more than one page of them", async () => {

@@ -2,7 +2,7 @@
 
 **Purpose:** Completed and cancelled tasks, with their outcome and evidence.
 **Owner:** Planner; Implementer and Researcher for their own tasks
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 **Update when:** A task closes or reopens, or a closed record needs a dated correction.
 
 Historical record. Unfinished work is in [TASKS](TASKS.md). Each entry keeps its task ID and
@@ -305,7 +305,7 @@ rounds 3 and 4 were authorized under the maintainer's delegation. F001 and F003 
 resolved. The round 4 verdict stands at Changes requested for F002 (Medium). The
 maintainer directed on 2026-12-09 that round 4 is the final pass unless a Critical issue
 is found. On that direction, the task closes under the maintainer's delegation with the
-limit below accepted and tracked as [T-009](TASKS.md#t-009), not approved by review.
+limit below accepted and tracked as [T-009](#t-009), not approved by review.
 
 **Accepted limit (T-007-F002, round 4):** a tag name that contains a percent escape,
 such as `sample%20tag`, is decoded twice on the way to the server (Waitress forms the
@@ -385,3 +385,64 @@ review on 2026-12-09. The security-focused review TESTING asks for is part of th
 
 **Not verified:** the console of a running Firefox; the popup's message log is covered
 through the shared helper, not by mounting the popup.
+
+---
+
+<a id="t-009"></a>
+
+## T-009 — Categorize tags whose names contain a percent escape
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 2
+**Depends on:** T-007
+**Relevant context:** REQ-020; [T-007-F002](reviews/T-007.md#t-007-f002), round 4
+**Risk:** Low — affects only names containing a percent sign followed by two hex digits
+
+### Scope
+
+The category step leaves a tag such as `sample%20tag` unchanged as missing, because the
+server decodes the tag path twice: Waitress forms the WSGI path, then the application
+unquotes the route parameter (`server/szurubooru/rest/app.py`, upstream behavior). Decide
+where to fix this, given that the same decoding probably affects the instance's own web
+client (unverified): in the server (decode once), or in the extension, if it can address
+such names reliably on every supported stack. Until then, report these names as
+unaddressable rather than missing.
+
+### Acceptance criteria
+
+- A tag whose name contains a percent escape is either categorized or reported as one
+  the instance cannot address, never as missing.
+- A test drives the encoding and the server's path decoding together.
+
+### Closure — 2026-12-10
+
+**Decision (under the maintainer's delegation):** fix the decoding in the server, and have
+the extension tell such names apart on servers that still decode twice. Nekomaru T-021
+now decodes each route parameter once, so on a Nekomaru instance a name such as
+`sample%20tag` is fetched and categorized like any other. The extension still encodes each
+name once, as both web clients do; no encoding of its own could address these names on
+every stack.
+
+**Outcome:** the tag path is built in one place, `tagPath` in `src/api/paths.ts`. When a
+planned tag whose name holds a percent escape is not found, or the lookup returns a tag
+with other names, the category step leaves it as `unaddressable`, logged as "the
+instance cannot look up its name in a request path", never as missing or renamed. A bare
+`%` without two hex digits is unaffected and categorized on either server.
+
+**Tests:** the fake instance in `src/tests/uploadPost.spec.ts` now resolves each request
+the way the server does: it encodes the name with the extension's `tagPath` and decodes
+the path once (Nekomaru after T-021) or twice (upstream), with Python's `unquote`
+semantics. Every existing category test therefore runs through the real encoding. Four
+new cases: an escaped name categorized when decoded once; reported as unaddressable when
+decoded twice; a twice-decoded name that reaches another tag (`x%41` reaching `xA`) writes
+nothing; a bare `%` categorized on both. Without the new rule, 2 fail. The server side is
+tested against a real Waitress server in nekomaru's `test_app_paths.py` and was checked
+in the development instance (nekomaru T-021). All 94 tests, lint, Prettier,
+`tsc --noEmit`, the build and `web-ext lint` (0 errors, 12 warnings, 1 notice, the
+baseline) pass.
+
+**Review:** part of the maintainer's combined review.
+
+---

@@ -17,6 +17,7 @@ import {
 } from "./models";
 import { ScrapedPostDetails, SzuruSiteConfig } from "~/models";
 import { UploadMode } from "neo-scraper";
+import { tagPath } from "./paths";
 
 /**
  * A 1:1 wrapper around the szurubooru API.
@@ -56,11 +57,11 @@ export default class SzurubooruApi {
   }
 
   async getTag(name: string): Promise<Tag> {
-    return (await this.apiGet("tag/" + encodeURIComponent(name))).data;
+    return (await this.apiGet(tagPath(name))).data;
   }
 
   async updateTag(tag: Tag): Promise<any> {
-    return (await this.apiPut("tag/" + encodeURIComponent(tag.names[0]), tag)).data;
+    return (await this.apiPut(tagPath(tag.names[0]), tag)).data;
   }
 
   async updatePost(id: number, updateRequest: UpdatePostRequest): Promise<Post> {

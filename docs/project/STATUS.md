@@ -37,13 +37,16 @@
 - [T-007](COMPLETED_TASKS.md#t-007) — new tags get their source category whatever the
   default category is named, under an option. Closed under the maintainer's delegation
   after four review rounds ([record](reviews/T-007.md)), with one accepted Medium limit:
-  names containing a percent escape are left unchanged ([T-009](TASKS.md#t-009)).
+  names containing a percent escape are left unchanged ([T-009](COMPLETED_TASKS.md#t-009)).
+- [T-009](COMPLETED_TASKS.md#t-009) — names holding a percent escape are categorized on a
+  Nekomaru instance (nekomaru T-021 decodes the path once) and reported as unaddressable,
+  never missing, on one that decodes twice; awaits the combined review, not pushed.
 
 ## Next
 
 1. Phase 2 continues with T-005 against the Nekomaru development instance
    (nekomaru T-003, complete).
-2. The maintainer's combined review of T-006 to T-008, then a push.
+2. The maintainer's combined review of T-006, T-008 and T-009, then a push.
 
 ## Current risks
 

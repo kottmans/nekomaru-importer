@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -44,35 +44,6 @@ independent of Firefox's notification permission).
 ### Out of scope
 
 The fix itself, which is designed after this task.
-
----
-
-<a id="t-009"></a>
-
-## T-009 — Categorize tags whose names contain a percent escape
-
-**Status:** Proposed
-**Owner:** Implementer
-**Phase:** 2
-**Depends on:** T-007
-**Relevant context:** REQ-020; [T-007-F002](reviews/T-007.md#t-007-f002), round 4
-**Risk:** Low — affects only names containing a percent sign followed by two hex digits
-
-### Scope
-
-The category step leaves a tag such as `sample%20tag` unchanged as missing, because the
-server decodes the tag path twice: Waitress forms the WSGI path, then the application
-unquotes the route parameter (`server/szurubooru/rest/app.py`, upstream behavior). Decide
-where to fix this, given that the same decoding probably affects the instance's own web
-client (unverified): in the server (decode once), or in the extension, if it can address
-such names reliably on every supported stack. Until then, report these names as
-unaddressable rather than missing.
-
-### Acceptance criteria
-
-- A tag whose name contains a percent escape is either categorized or reported as one
-  the instance cannot address, never as missing.
-- A test drives the encoding and the server's path decoding together.
 
 ---
 
