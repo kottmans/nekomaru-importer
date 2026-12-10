@@ -10,7 +10,7 @@ import {
 } from "~/models";
 import { PostAlreadyUploadedError, UpdatePoolRequest } from "~/api/models";
 import SzurubooruApi from "~/api";
-import { planCategoryUpdates } from "~/tagCategories";
+import { applyCategoryUpdates } from "~/tagCategories";
 
 // Only on dev mode
 if (import.meta.hot) {
@@ -57,45 +57,26 @@ async function uploadPost(data: PostUploadCommandData) {
     pushInfo();
 
     // Give new tags the category they have on the source site. Only tags still in the
-    // instance's default category qualify, whatever that category is named.
+    // instance's default category qualify, whatever that category is named. A failure here
+    // leaves the post uploaded and the remaining post-processing running.
     const tagsWithCategory = data.post.tags.filter((x) => x.category);
     if (data.setTagCategories !== false && tagsWithCategory.length != 0) {
-      const existingCategories = (await szuru.getTagCategories()).results;
-      const plan = planCategoryUpdates(createdPost.tags, tagsWithCategory, existingCategories);
+      try {
+        const plan = await applyCategoryUpdates(szuru, createdPost.tags, tagsWithCategory, (progress) => {
+          info.updateTagsState = progress;
+          pushInfo();
+        });
 
-      for (const skipped of plan.skipped) {
-        console.log(
-          `Not adding the '${skipped.category}' category to the tag '${skipped.name}' because the szurubooru instance does not have this category.`,
-        );
-      }
-
-      if (plan.updates.length != 0) {
-        info.updateTagsState = {
-          total: plan.updates.length,
-        };
+        for (const skipped of plan.skipped) {
+          console.log(
+            `Not adding the '${skipped.category}' category to the tag '${skipped.name}' because the szurubooru instance does not have this category.`,
+          );
+        }
+      } catch (ex: any) {
+        const error = getErrorMessage(ex);
+        console.error(`Couldn't set tag categories: ${error}`);
+        info.updateTagsState = { ...(info.updateTagsState ?? { total: 0 }), error };
         pushInfo();
-
-        // The post lists MicroTags, and updating a tag needs the full Tag resource.
-        const query = plan.updates.map((x) => encodeTagName(x.name)).join();
-        const tags = (await szuru.getTags(query)).results;
-        let categoriesChangedCount = 0;
-
-        for (const i in tags) {
-          info.updateTagsState.current = parseInt(i);
-          pushInfo();
-
-          const update = plan.updates.find((x) => tags[i].names.includes(x.name));
-          if (update) {
-            tags[i].category = update.category;
-            await szuru.updateTag(tags[i]);
-            categoriesChangedCount++;
-          }
-        }
-
-        if (categoriesChangedCount > 0) {
-          info.updateTagsState.totalChanged = categoriesChangedCount;
-          pushInfo();
-        }
       }
     }
 

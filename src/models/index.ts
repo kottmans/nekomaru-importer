@@ -119,9 +119,14 @@ export class PostUploadInfo {
   error?: string;
   instancePostId?: number;
   updateTagsState?: {
+    /** Tags planned to move to their source category. */
     total: number;
+    /** Planned tags looked up and checked so far. */
     current?: number;
+    /** Tags actually moved, set when the step finishes. */
     totalChanged?: number;
+    /** Why setting categories stopped early. The post itself is uploaded. */
+    error?: string;
   };
 }
 

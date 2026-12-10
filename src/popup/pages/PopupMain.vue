@@ -479,6 +479,10 @@ useDark();
         <span>{{ getUpdatedTagsText(instanceSpecificData.uploadState?.updateTagsState?.totalChanged) }}</span>
       </div>
 
+      <div v-if="instanceSpecificData?.uploadState?.updateTagsState?.error" class="bg-danger">
+        <span>Couldn't set tag categories. {{ instanceSpecificData.uploadState.updateTagsState.error }}</span>
+      </div>
+
       <!--
         Info messages
       -->
@@ -488,7 +492,8 @@ useDark();
       <div
         v-if="
           instanceSpecificData?.uploadState?.updateTagsState?.total &&
-          instanceSpecificData.uploadState?.updateTagsState?.current == undefined
+          instanceSpecificData.uploadState?.updateTagsState?.current == undefined &&
+          !instanceSpecificData.uploadState?.updateTagsState?.error
         "
       >
         <span>{{ instanceSpecificData.uploadState?.updateTagsState?.total }} tags need a different category</span>
@@ -497,7 +502,8 @@ useDark();
       <div
         v-if="
           instanceSpecificData?.uploadState?.updateTagsState?.current &&
-          instanceSpecificData?.uploadState?.updateTagsState?.totalChanged == undefined
+          instanceSpecificData?.uploadState?.updateTagsState?.totalChanged == undefined &&
+          !instanceSpecificData.uploadState?.updateTagsState?.error
         "
       >
         <span
