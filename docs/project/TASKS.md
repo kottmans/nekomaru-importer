@@ -81,13 +81,13 @@ console output that can contain the instance configuration.
 
 ## T-007 — Carry tag types into instances whose default category has another name
 
-**Status:** Ready
+**Status:** In Review
 **Owner:** Implementer
 **Phase:** 2 (carried in; not a Phase 2 deliverable)
 **Depends on:** T-002
 **Relevant context:** REQ-020, REQ-022; upstream issue #65; T-008, which later hands the
 rules to an instance that offers them
-**Risk:** Low — one comparison in the post-upload tag update, and two display checks
+**Risk:** Low — the post-upload tag update and one option
 **Required checks:** lint, tests, build
 
 ### Scope
@@ -95,8 +95,11 @@ rules to an instance that offers them
 After an upload, the extension sets the scraped category only on tags whose category is
 literally named `default` (`src/background/main.ts`), so on an instance whose default
 category has another name no tag is ever categorized. Use the default category the
-instance reports (`default: true` in its tag-category list) there and in the two display
-checks that assume the same name (`src/utils.ts`, `src/options/App.vue`).
+instance reports (`default: true` in its tag-category list) there. The two display checks
+that compare against the same name (`src/utils.ts`, `src/options/App.vue`) only choose
+tag colours: a default category with another name is shown in its own colour, as the
+instance shows it. They stay unchanged, to keep the fix small enough to offer upstream,
+which the maintainer agreed to on 2026-12-10 once it has been reviewed.
 
 ### Acceptance criteria
 

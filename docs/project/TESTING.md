@@ -157,9 +157,10 @@ named explicitly.
 
 ## 9. Known gaps
 
-- There are no meaningful tests yet: only upstream's placeholder, which passes. At the
-  baseline a component test also imported a missing `Logo.vue` and failed; T-004 removed
-  it, because it tested nothing that exists.
+- Tests cover only the post-upload tag-category decision
+  (`src/tests/tagCategories.spec.ts`, T-007) and upstream's placeholder. At the baseline a
+  component test also imported a missing `Logo.vue` and failed; T-004 removed it, because
+  it tested nothing that exists.
 - `web-ext lint` at the baseline: 0 errors, 12 warnings (9 unsafe `innerHTML`
   assignments, 2 icon sizes, 1 use of eval) and 1 notice: the manifest lacks the
   `data_collection_permissions` declaration Mozilla expects for new extensions, needed

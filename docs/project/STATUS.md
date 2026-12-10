@@ -15,7 +15,8 @@
 
 ## In progress
 
-Nothing in progress.
+- [T-007](TASKS.md#t-007) — new tags get their source category whatever the default
+  category is named, under an option; in review. Offered upstream once reviewed.
 
 ## Completed
 

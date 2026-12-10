@@ -55,8 +55,9 @@ pinned in `package.json`.
    awaits the reply, which arrives only after the whole background operation finishes.
 4. The background page creates the post with `POST /posts`, sending `contentToken` when
    the post has a token and otherwise `contentUrl`, which makes the instance download the
-   media itself. It then updates tag categories and pools in the same `try` block, and
-   optionally shows a notification.
+   media itself. It then gives new tags their category from the source site (only tags
+   still in the instance's default category, under an option; `src/tagCategories.ts`),
+   updates pools in the same `try` block, and optionally shows a notification.
 5. Progress and results reach the popup only as broadcast `runtime.sendMessage` messages
    (`set_post_upload_info`, `set_exact_post_id`) handled by a listener in
    `src/popup/App.vue`, which matches them to scraped posts by ID. Nothing records them
