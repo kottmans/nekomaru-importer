@@ -446,3 +446,94 @@ baseline) pass.
 **Review:** part of the maintainer's combined review.
 
 ---
+
+<a id="t-005"></a>
+
+## T-005 — Reproduce the missing feedback and trace the lifecycle
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Researcher, then Implementer for instrumentation
+**Phase:** 2
+**Depends on:** T-002; T-006 (so that tracing the console exposes no token); the Nekomaru
+development instance (nekomaru `T-003`)
+**Relevant context:** REQ-010 to REQ-018; ARCHITECTURE §3–§4; upstream issue #50
+**Risk:** Medium — no fix until the cause is reproduced
+
+### Scope
+
+In a temporary Firefox profile against the development instance, trace import and Find
+Similar from the click to the rendered result: popup request, background receipt, media
+retrieval, instance request, response, parsing, message to the popup, rendering. Test each
+hypothesis in ARCHITECTURE §4, plus closing and reopening the popup mid-operation, slow and
+failing instance responses, duplicates, and the notification setting (off by default,
+independent of Firefox's notification permission).
+
+### Acceptance criteria
+
+- Each hypothesis is recorded as confirmed, refuted or untested, with evidence.
+- At least one reliable reproduction of each observed symptom exists, or the record states
+  that a symptom could not be reproduced and what was tried.
+- Reproductions are expressed as automated tests where feasible, failing on the baseline.
+
+### Out of scope
+
+The fix itself, which is designed after this task.
+
+### Closure — 2026-12-10
+
+**Method.** `e2e/firefox/reproduce.mjs` (new; how to run it is in
+[DEVELOPMENT](../DEVELOPMENT.md#reproducing-in-firefox)) drives the production build in
+headless Firefox 161.0 on a throwaway profile through WebDriver BiDi. It installs the build
+as a temporary add-on under a test-only ID, opens the popup page in a background tab next
+to a local test page so that the popup scrapes that page as it does from the toolbar, and
+reads what the popup shows. The add-on reaches the development instance (nekomaru at
+`1d6467bb`, tag import on) through a loopback proxy that can delay, hang or fail chosen
+requests. The harness creates an API token for the development regular user and deletes
+it, and deletes only the posts made from the images it generated. Firefox's own toolbar
+popup was not driven; a popup page in a tab loads the same code and closes the same way.
+Firefox's notification permission is not involved: the setting decides alone.
+
+**Results** (run of 2026-12-10 on the build of `23b122b`, hang scenarios observed for
+30 s; an earlier run held them for 60 s with the same result; after T-008's correction of
+the tag import line, `bb2f1e7`, the import control, the pool failure and T-008's checks
+were run again with the same outcomes and no empty tag line):
+
+| Scenario | Hypothesis | Result |
+|---|---|---|
+| import, popup open | control | "Uploaded post 65" with its link |
+| close during import, reopen after | H1 | post 66 created; reopened popup shows nothing |
+| close and reopen during import | H1 | post 67 created; reopened popup shows nothing, also after completion |
+| import an exact duplicate | control | "Post already uploaded (68)" with its link |
+| duplicate, popup closed and reopened | H1 | reopened popup shows no warning |
+| Find Similar, popup closed and reopened | H1 | reopened popup shows nothing |
+| instance never answers post creation | H2 | "Uploading…" throughout |
+| instance never answers Find Similar | H2 | "Searching for similar posts…" throughout |
+| instance never answers file staging | H2 | "Uploading…" throughout |
+| post creation delayed 20 s, popup open | control | "Uploaded post 70" |
+| pool lookup fails after creation | H3 | post created; popup says "Couldn't upload post." |
+| Find Similar without per-instance data (injected) | H4 | no request, nothing shown |
+| post creation fails (HTTP 500) | control | "Couldn't upload post." with the instance's message |
+| file staging fails (HTTP 502) | new | "Couldn't upload post. [object Object]" |
+| notifications off, then on | control | 0, then 1 notification created |
+
+Every hypothesis is confirmed (ARCHITECTURE [§4](ARCHITECTURE.md#arch-hypotheses)), and each
+symptom in REQUIREMENTS §1 has a reliable reproduction: no confirmation after an import
+(H1, H2), no result from Find Similar (H1, H2, H4), and a missing duplicate warning (H1).
+
+**Automated reproductions.** The harness reports each case as `REPRODUCED` on this
+baseline and is the regression check for the fix; it needs Firefox and a running
+development instance, so it does not run in CI. The one case expressible as a unit test,
+H3, is `it.fails` in `src/tests/uploadPost.spec.ts`: it passes while the defect exists and
+fails once it is fixed (checked by inverting its assertion). The popup's own logic (H1's
+matching, H4, the error formatting) has no unit test, because the popup component is not
+tested in isolation yet.
+
+**Also checked in the same runs:** no API token or `Authorization` value in 175 lines of
+browser console output (T-006), and T-008's tag import and source rules (recorded there).
+
+**Next:** [T-010](TASKS.md#t-010), the design of the fix.
+
+**Review:** part of the maintainer's combined review.
+
+---

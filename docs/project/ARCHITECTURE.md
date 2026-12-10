@@ -77,22 +77,38 @@ permission.
 
 <a id="arch-hypotheses"></a>
 
-## 4. Hypotheses for IMPORT-001 (unconfirmed)
+## 4. IMPORT-001 hypotheses and results
 
-These follow from reading the code and are to be tested by
-[T-005](TASKS.md#t-005), not treated as causes:
+These followed from reading the code. [T-005](COMPLETED_TASKS.md#t-005) tested each in
+headless Firefox 161 against the development instance on 2026-12-10, with
+`e2e/firefox/reproduce.mjs` ([DEVELOPMENT](../DEVELOPMENT.md#reproducing-in-firefox)).
+All four are confirmed; together they produce every symptom in REQUIREMENTS §1.
 
-- A result broadcast while the popup is closed has no listener. After the popup is
-  reopened, posts are scraped again with new random IDs (`ScrapedPostDetails.id`), so a
-  later broadcast about the original post reaches the listener but matches no post and is
-  dropped. Nothing restores either result.
-- A request without a timeout can leave "Uploading…" or the similarity spinner forever.
-- A failure while updating tag categories or pools, after the post was created, is shown
-  as an import failure.
-- Find Similar returns without visible output when the post has no per-instance data
-  (it only logs to the console). Its other early returns are not by themselves
-  explanations: a cached result is already rendered, and missing configuration or
-  instance selection is displayed as an error.
+- **H1, confirmed.** A result broadcast while the popup is closed has no listener: the
+  background's `set_post_upload_info` is rejected with "Could not establish connection.
+  Receiving end does not exist." and nothing keeps it. A reopened popup scrapes the page
+  again with new random post IDs, so a later broadcast about the original post matches no
+  post and is dropped. Imports closed mid-request created their posts (the instance shows
+  them), yet the reopened popup showed nothing, whether it was reopened before or after
+  the post was created. The duplicate warning (`set_exact_post_id`) is lost the same way,
+  and Find Similar, which runs entirely in the popup, ends with the popup.
+- **H2, confirmed.** Requests have no timeout. With the instance never answering, the
+  popup showed "Uploading…" (post creation and file staging) or "Searching for similar
+  posts…" for the whole observation (30 s and 60 s runs) and never changed.
+- **H3, confirmed for pools.** A failed pool lookup after the post was created is shown as
+  "Couldn't upload post." although the post exists. A failure of the tag-category step no
+  longer does this since T-007.
+- **H4, confirmed by injecting the state.** With no per-instance data for the selected
+  instance, Find Similar sends no request and shows nothing (it only logs "This should
+  never happen!"). How that state arises in normal use was not found; the other early
+  returns are not explanations, as before.
+- **New: unreadable staging errors.** When staging the file (`POST /uploads`) fails, the
+  popup shows "Couldn't upload post. [object Object]": it formats the instance's error
+  object with `toString()` instead of its message (REQ-013).
+
+Controls behaved: an import with the popup open confirmed with a link to the post, also
+after a 20-second instance delay; an exact duplicate showed "Post already uploaded" with
+its link; an instance error showed its message; notifications followed their setting.
 
 <a id="arch-permissions"></a>
 

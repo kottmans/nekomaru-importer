@@ -37,6 +37,7 @@ CI=true pnpm test  # vitest, one run (plain `pnpm test` starts watch mode)
 pnpm build         # production build into extension/
 pnpm extlint       # web-ext lint on extension/
 pnpm start:firefox # web-ext run: temporary profile, discarded on exit
+pnpm e2e:firefox --credentials <dev credentials>  # headless Firefox against the dev instance
 pnpm exec prettier --check .   # formatting of code; documentation is excluded
 ```
 
@@ -67,7 +68,10 @@ Run the build with `pnpm start:firefox` (temporary profile) against the Nekomaru
 development instance, never a production instance. For changes to import or Find Similar,
 check: successful import, exact duplicate, similar posts found, no similar posts, instance
 error, instance unreachable, slow response, and closing and reopening the popup while an
-operation runs. Record the cases and results in the task.
+operation runs. Record the cases and results in the task. `pnpm e2e:firefox`
+([DEVELOPMENT](../DEVELOPMENT.md#reproducing-in-firefox)) runs these cases unattended,
+except "similar posts found", "no similar posts" and an unreachable instance; run it
+instead of checking them by hand, and record its output.
 
 <a id="release-gate"></a>
 
@@ -157,16 +161,17 @@ named explicitly.
 
 ## 9. Known gaps
 
-- Tests cover only the post-upload tag-category decision
-  (`src/tests/tagCategories.spec.ts`, T-007) and upstream's placeholder. At the baseline a
-  component test also imported a missing `Logo.vue` and failed; T-004 removed it, because
-  it tested nothing that exists.
+- Unit tests cover the tag-category step, tag import, attribution, logging and the
+  background upload handler (T-006 to T-009); the popup and options components have no
+  tests. At the baseline a component test imported a missing `Logo.vue` and failed; T-004
+  removed it, because it tested nothing that exists.
 - `web-ext lint` at the baseline: 0 errors, 12 warnings (9 unsafe `innerHTML`
   assignments, 2 icon sizes, 1 use of eval) and 1 notice: the manifest lacks the
   `data_collection_permissions` declaration Mozilla expects for new extensions, needed
   before signing (Phase 5).
 - prettier flags upstream's `pnpm-lock.yaml` and `pnpm-workspace.yaml`; they are left as
   upstream has them.
-- No test exercises messaging, background operations or the API client.
-- CI (`.github/workflows/ci.yaml`) runs lint, tests, the build and `web-ext lint`; the
-  browser checks in §5 remain manual.
+- No unit test exercises popup messaging or the API client; the Firefox harness covers
+  messaging end to end, but not in CI.
+- CI (`.github/workflows/ci.yaml`) runs lint, tests, the build and `web-ext lint`. The
+  Firefox harness needs Firefox and a running development instance, so it runs locally.

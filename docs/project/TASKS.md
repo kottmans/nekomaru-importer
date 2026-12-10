@@ -13,37 +13,35 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## Phase 2 — Reliable feedback (IMPORT-001)
 
-<a id="t-005"></a>
+<a id="t-010"></a>
 
-## T-005 — Reproduce the missing feedback and trace the lifecycle
+## T-010 — Design reliable feedback for imports and Find Similar
 
-**Status:** Proposed
-**Owner:** Researcher, then Implementer for instrumentation
+**Status:** Ready
+**Owner:** Implementer; decided under the maintainer's delegation
 **Phase:** 2
-**Depends on:** T-002; T-006 (so that tracing the console exposes no token); the Nekomaru
-development instance (nekomaru `T-003`)
-**Relevant context:** REQ-010 to REQ-018; ARCHITECTURE §3–§4; upstream issue #50
-**Risk:** Medium — no fix until the cause is reproduced
+**Depends on:** T-005
+**Relevant context:** REQ-010 to REQ-018; ARCHITECTURE §3 and [§4](ARCHITECTURE.md#arch-hypotheses)
+**Risk:** Medium — changes how the popup and the background page share operation state
 
 ### Scope
 
-In a temporary Firefox profile against the development instance, trace import and Find
-Similar from the click to the rendered result: popup request, background receipt, media
-retrieval, instance request, response, parsing, message to the popup, rendering. Test each
-hypothesis in ARCHITECTURE §4, plus closing and reopening the popup mid-operation, slow and
-failing instance responses, duplicates, and the notification setting (off by default,
-independent of Firefox's notification permission).
+Design the fix for every cause T-005 confirmed: results kept only in the popup and
+delivered only by broadcast (H1), requests without a timeout (H2), post-creation steps
+sharing the upload's error path (H3), Find Similar's silent return (H4), and error objects
+shown as `[object Object]`. Decide where operation state lives (for example the
+background page or extension storage), how a reopened popup finds the operations of the
+page it shows, which requests get which timeouts, and how an unknown outcome is shown
+(REQ-015). Record the decision in DECISIONS and the design in ARCHITECTURE.
 
 ### Acceptance criteria
 
-- Each hypothesis is recorded as confirmed, refuted or untested, with evidence.
-- At least one reliable reproduction of each observed symptom exists, or the record states
-  that a symptom could not be reproduced and what was tried.
-- Reproductions are expressed as automated tests where feasible, failing on the baseline.
-
-### Out of scope
-
-The fix itself, which is designed after this task.
+- The design states, for each T-005 scenario, what the user sees after the fix.
+- It keeps notifications independent of the popup (REQ-016) and leaves upstream's
+  behavior unchanged where T-005 found it correct.
+- The implementation task it defines turns each `REPRODUCED` scenario of
+  `e2e/firefox/reproduce.mjs` into a passing check, and the expected-failure unit test in
+  `src/tests/uploadPost.spec.ts` into a normal one.
 
 ---
 

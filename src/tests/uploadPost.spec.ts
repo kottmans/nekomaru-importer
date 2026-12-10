@@ -441,6 +441,17 @@ describe("uploading a post with typed tags", () => {
     expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 1, totalChanged: 0 });
   });
 
+  // Reproduces IMPORT-001 hypothesis H3 (T-005). It is expected to fail until the feedback
+  // fix: today a pool failure after the post was created is reported as a failed upload.
+  it.fails("keeps the post uploaded when adding it to a pool fails afterwards", async () => {
+    instance.getPools.mockRejectedValue({ name: "ServerError", title: "", description: "Pool lookup failed." });
+
+    const info = await upload(scrapedPost([], [new PoolDetails(["some_pool"])]));
+
+    expect(instance.createPost).toHaveBeenCalledTimes(1);
+    expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
+  });
+
   it("keeps the post uploaded and adds it to its pool when the category lookup fails", async () => {
     instance.addTag("some_artist", "general");
     instance.getTagCategories.mockRejectedValue({

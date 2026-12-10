@@ -67,8 +67,41 @@ fork's own add-on ID are Phase 5 work; never use upstream's IDs.
 Use the isolated development instance from the `nekomaru` repository
 (`dev/nekomaru-dev`, default <http://127.0.0.1:8180/>), never a production instance. In
 the extension's options, add that address with the development regular user and a login
-token created for it in the instance's account settings. This path is exercised by
-[T-005](project/TASKS.md#t-005); it has not been verified yet.
+token created for it in the instance's account settings.
+
+<a id="reproducing-in-firefox"></a>
+
+## Reproducing in Firefox
+
+`e2e/firefox/reproduce.mjs` drives the production build in headless Firefox against the
+development instance, with no window and no manual step (T-005). It reproduces the popup
+feedback failures, runs control cases, and checks behaviors only a running browser shows.
+
+```bash
+pnpm build
+pnpm e2e:firefox --credentials ../nekomaru/dev/local/credentials.json            # every scenario
+pnpm e2e:firefox --credentials ../nekomaru/dev/local/credentials.json hung-import  # one scenario
+```
+
+Options: `--instance` (default <http://127.0.0.1:8180>), `--firefox` (default
+`/usr/bin/firefox`), `--hang-seconds` (default 60), `--port` (BiDi, default 9333). Each
+line of output is a scenario: `ok` or `FAILED` for controls and checks, `REPRODUCED` or
+`not reproduced` for a defect; the exit status is 1 if a control or check failed.
+
+What it does, so that nothing it touches is a surprise:
+
+- It reads the development credentials file and never copies it. It creates an API token
+  for the regular user, configures the add-on with it, and deletes the token at the end.
+- It copies `extension/` and the Firefox profile into a temporary directory, removed at
+  the end. The copy gets a test-only add-on ID; Firefox runs with
+  `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`, because WebDriver BiDi does not navigate to extension
+  pages otherwise. It installs the build as a temporary add-on: signing is not involved.
+- The popup page opens in a background tab beside a local test page, so its scrape finds
+  that page as it does from the toolbar.
+- The add-on talks to the instance through a loopback proxy that can delay, hang or fail
+  chosen requests; test pages and images come from a loopback server.
+- At the end it deletes, with the administrator account, only the posts made from the
+  images it generated (matched by checksum) and the tags it named.
 
 ## Conventions
 

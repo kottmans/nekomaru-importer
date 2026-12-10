@@ -24,6 +24,7 @@
     "lint": "eslint .",
     "extlint": "web-ext lint -s extension",
     "test": "vitest test",
+    "e2e:firefox": "node e2e/firefox/reproduce.mjs",
     "pretty": "prettier -w ."
   },
   "dependencies": {
