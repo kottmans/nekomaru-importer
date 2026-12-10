@@ -122,17 +122,23 @@ instances that do not offer the feature (REQ-001)
 
 ### Acceptance criteria
 
-From nekomaru's approved design (its ARC-001 and ARCHITECTURE §6a, 2026-12-09):
+From nekomaru's approved design (its ARC-001 with the round 1 amendment and ARCHITECTURE
+§6a, 2026-12-09):
 
-- The extension reads `importTags` from the instance's `GET /api/info` configuration. An
-  instance that reports it offers the feature.
-- When it is on, the extension sends its scraped tags as `tags` with a `tagTypes` object
-  of tag name to scraped type on post creation, skips its own category step, and shows
-  the tags the instance reports as created and as left in the default category.
-- The extension holds no type-to-category mapping of its own for such an instance: the
-  instance applies its `url_import.type_categories` mapping, its aliases and its naming to
-  the types the extension sends.
-- When it is off, the extension sends no scraped tags and no types.
-- Against an instance that does not report it, the extension behaves as T-007 left it,
-  under its own option.
-- Automated tests cover the three cases through the background upload handler.
+- The extension reads `importTags` from the instance's `GET /api/info` configuration and
+  acts on four cases:
+  - **true:** it sends its scraped tags as `tags` with a `tagTypes` object of tag name to
+    scraped type (or `null` for an unknown type), skips its own category step, and shows
+    the instance's `tagImport` result: tags created, categorized, left in the default
+    category, merged and rejected;
+  - **false:** it sends no scraped tags and no types;
+  - **absent:** the instance lacks the feature, and the extension behaves as T-007 left
+    it, under its own option;
+  - **the info request fails:** the extension cannot know, so it uploads without scraped
+    tags or types, skips its own category step, and says so on the upload's status.
+- The extension holds no type-to-category mapping of its own for an instance with the
+  feature: the instance applies its `url_import.type_categories` mapping, its aliases and
+  its naming to the types the extension sends.
+- The same applies whether the upload sends a URL or a token.
+- Automated tests cover the four cases through the background upload handler, including
+  the result shown after creation.
