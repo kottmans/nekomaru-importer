@@ -1,9 +1,9 @@
 # Project Status — Nekomaru Importer
 
 **Current phase:** Phase 2 — Reliable feedback (IMPORT-001)
-**Overall state:** Phase 0 complete; no functional change from upstream v0.14.1
+**Overall state:** Phase 0 complete; T-007 changes tag categorization after upload
 **Last updated:** 2026-12-09
-**Last verified against repository:** 2026-12-09 (baseline `ba70f248`)
+**Last verified against repository:** 2026-12-09 (`main` after T-007)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -15,12 +15,7 @@
 
 ## In progress
 
-- [T-007](TASKS.md#t-007) — new tags get their source category whatever the default
-  category is named, under an option. Rounds 1 to 3 of review found defects in the
-  post-upload step ([record](reviews/T-007.md)); round 3 resolved F001, and its F002 and
-  F003 findings are corrected. Further passes ([TESTING §7](TESTING.md#review-policy))
-  were authorized on 2026-12-09 under the maintainer's delegation: the third, and a
-  fourth, which is pending. Offered upstream once reviewed.
+Nothing.
 
 ## Completed
 
@@ -33,15 +28,19 @@
   triaged into the [register](../UPSTREAM.md#register); no new task proposed.
 - [T-004](COMPLETED_TASKS.md#t-004) — CI replaced: lint, tests and an unsigned build, no
   signing; the first run on the fork passed. Phase 0 is complete.
+- [T-007](COMPLETED_TASKS.md#t-007) — new tags get their source category whatever the
+  default category is named, under an option. Closed under the maintainer's delegation
+  after four review rounds ([record](reviews/T-007.md)), with one accepted Medium limit:
+  names containing a percent escape are left unchanged ([T-009](TASKS.md#t-009)). To be
+  offered upstream.
 
 ## Next
 
 1. Phase 2 starts with [T-006](TASKS.md#t-006) (no credentials in console output), which
    the maintainer scheduled, then T-005 against the Nekomaru development instance
    (nekomaru T-003, complete).
-2. [T-007](TASKS.md#t-007) carries tag types into instances whose default category is
-   not named `default`, under an option (REQ-020, REQ-022; required by the maintainer on
-   2026-12-10). T-008 later hands the rules to an instance that offers them (REQ-021).
+2. Offer T-007 upstream as a pull request, once the maintainer approves its text. T-008
+   later hands the category rules to an instance that offers them (REQ-021).
 
 ## Current risks
 

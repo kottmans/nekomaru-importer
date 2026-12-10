@@ -232,3 +232,91 @@ manual dispatch on `99cc9fb`, successful: lint, tests, build and `web-ext lint` 
 **Limits carried forward:** the artifact is unsigned, so Firefox loads it only temporarily
 until signed releases in Phase 5; the `web-ext lint` warnings and missing data-collection
 declaration remain known gaps.
+
+---
+
+<a id="t-007"></a>
+
+## T-007 — Carry tag types into instances whose default category has another name
+
+**Status:** Complete
+**Completed:** 2026-12-09
+**Owner:** Implementer
+**Phase:** 2 (carried in; not a Phase 2 deliverable)
+**Depends on:** T-002
+**Relevant context:** REQ-020, REQ-022; upstream issue #65; T-008, which later hands the
+rules to an instance that offers them
+**Risk:** Low — the post-upload tag update and one option
+**Required checks:** lint, tests, build
+
+### Scope
+
+After an upload, the extension sets the scraped category only on tags whose category is
+literally named `default` (`src/background/main.ts`), so on an instance whose default
+category has another name no tag is ever categorized. Use the default category the
+instance reports (`default: true` in its tag-category list) there. The two display checks
+that compare against the same name (`src/utils.ts`, `src/options/App.vue`) only choose
+tag colours: a default category with another name is shown in its own colour, as the
+instance shows it. They stay unchanged, to keep the fix small enough to offer upstream,
+which the maintainer agreed to on 2026-12-10 once it has been reviewed.
+
+### Acceptance criteria
+
+- With a default category of any name and categories named after the scraped types, an
+  imported post's new tags get those categories; tags already in a non-default category
+  are unchanged; types with no matching category stay in the default category.
+- Automated tests cover a default category named `default` and one with another name.
+- An option, on by default, enables or disables carrying tag types over; with it off, no
+  tag's category is changed.
+- A planned tag is written only if the tag found still has exactly the names the post
+  listed and is in the instance's default category as read just before the write, and
+  the target category still exists. Each write carries the freshly fetched tag's
+  version. The concurrency limit of the server's tag API is stated in the code
+  ([T-007-F001](reviews/T-007.md#t-007-f001), rounds 1 and 2).
+- Every planned tag is fetched by its literal name (`tag/<name>`, no search syntax),
+  however many there are and whatever characters the name contains; a name that is only
+  `.` or `..` cannot be used in a request path and is left alone. Each planned tag is
+  counted once and written at most once. The finished state says how many tags changed
+  and how many were left alone, including after an error
+  ([T-007-F002](reviews/T-007.md#t-007-f002), rounds 1 to 3).
+- A failure while setting categories, whatever value it rejects with, is reported as
+  that step's failure: the post stays reported as uploaded and pool updates still run.
+  Each field of the error is read once and checked. The popup always shows a failure
+  message, as plain, bounded text or a fixed fallback, and the log line has a fixed form
+  ([T-007-F003](reviews/T-007.md#t-007-f003), rounds 1 to 3).
+- Tests through the background message handler cover these cases and a failed post
+  creation.
+
+### Closure — 2026-12-09
+
+**Outcome:** after an upload, new tags get the category their type has on the source site
+whatever the instance's default category is named, under the option "Give new tags their
+category from the source site", on by default. The step lives in `src/tagCategories.ts`:
+each planned tag is fetched again by name and written only if it still has the names the
+post listed and is still in the default category as read just before the write. A
+failure in the step leaves the post reported as uploaded and pool updates running, and
+the popup reports how many tags changed, how many were left alone and why the step
+stopped. The display checks in `src/utils.ts` and `src/options/App.vue` are unchanged,
+as scoped.
+
+**Reviewed range:** `e021cab..8ae703f`, plus the formatting-only `f2a8335`. Independent
+review by Codex in fresh sessions, four rounds ([reviews/T-007.md](reviews/T-007.md));
+rounds 3 and 4 were authorized under the maintainer's delegation. F001 and F003 are
+resolved. The round 4 verdict stands at Changes requested for F002 (Medium). The
+maintainer directed on 2026-12-09 that round 4 is the final pass unless a Critical issue
+is found. On that direction, the task closes under the maintainer's delegation with the
+limit below accepted and tracked as [T-009](TASKS.md#t-009), not approved by review.
+
+**Accepted limit (T-007-F002, round 4):** a tag name that contains a percent escape,
+such as `sample%20tag`, is decoded twice on the way to the server (Waitress forms the
+path, then the server unquotes the route parameter), so its lookup finds no tag, or a
+different tag. The step then leaves it unchanged and reports it as missing. No other tag
+is written in its place, because the names check rejects any tag the post did not list.
+The criterion that every planned tag is fetched by its literal name holds except for
+these names.
+
+**Checks at `f2a8335`:** 50 tests, lint, Prettier on `src`, `tsc --noEmit`, the production
+build and `web-ext lint` (0 errors, 12 warnings, 1 notice, the baseline) pass. The four
+code commits apply cleanly to upstream at `ba70f248`.
+
+**Not verified:** an end-to-end import in Firefox against the development instance.

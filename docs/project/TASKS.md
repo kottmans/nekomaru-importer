@@ -77,56 +77,32 @@ console output that can contain the instance configuration.
 
 ---
 
-<a id="t-007"></a>
+<a id="t-009"></a>
 
-## T-007 — Carry tag types into instances whose default category has another name
+## T-009 — Categorize tags whose names contain a percent escape
 
-**Status:** In Review
+**Status:** Proposed
 **Owner:** Implementer
-**Phase:** 2 (carried in; not a Phase 2 deliverable)
-**Depends on:** T-002
-**Relevant context:** REQ-020, REQ-022; upstream issue #65; T-008, which later hands the
-rules to an instance that offers them
-**Risk:** Low — the post-upload tag update and one option
-**Required checks:** lint, tests, build
+**Phase:** 2
+**Depends on:** T-007
+**Relevant context:** REQ-020; [T-007-F002](reviews/T-007.md#t-007-f002), round 4
+**Risk:** Low — affects only names containing a percent sign followed by two hex digits
 
 ### Scope
 
-After an upload, the extension sets the scraped category only on tags whose category is
-literally named `default` (`src/background/main.ts`), so on an instance whose default
-category has another name no tag is ever categorized. Use the default category the
-instance reports (`default: true` in its tag-category list) there. The two display checks
-that compare against the same name (`src/utils.ts`, `src/options/App.vue`) only choose
-tag colours: a default category with another name is shown in its own colour, as the
-instance shows it. They stay unchanged, to keep the fix small enough to offer upstream,
-which the maintainer agreed to on 2026-12-10 once it has been reviewed.
+The category step leaves a tag such as `sample%20tag` unchanged as missing, because the
+server decodes the tag path twice: Waitress forms the WSGI path, then the application
+unquotes the route parameter (`server/szurubooru/rest/app.py`, upstream behavior). Decide
+where to fix this, given that the same decoding probably affects the instance's own web
+client (unverified): in the server (decode once), or in the extension, if it can address
+such names reliably on every supported stack. Until then, report these names as
+unaddressable rather than missing.
 
 ### Acceptance criteria
 
-- With a default category of any name and categories named after the scraped types, an
-  imported post's new tags get those categories; tags already in a non-default category
-  are unchanged; types with no matching category stay in the default category.
-- Automated tests cover a default category named `default` and one with another name.
-- An option, on by default, enables or disables carrying tag types over; with it off, no
-  tag's category is changed.
-- A planned tag is written only if the tag found still has exactly the names the post
-  listed and is in the instance's default category as read just before the write, and
-  the target category still exists. Each write carries the freshly fetched tag's
-  version. The concurrency limit of the server's tag API is stated in the code
-  ([T-007-F001](reviews/T-007.md#t-007-f001), rounds 1 and 2).
-- Every planned tag is fetched by its literal name (`tag/<name>`, no search syntax),
-  however many there are and whatever characters the name contains; a name that is only
-  `.` or `..` cannot be used in a request path and is left alone. Each planned tag is
-  counted once and written at most once. The finished state says how many tags changed
-  and how many were left alone, including after an error
-  ([T-007-F002](reviews/T-007.md#t-007-f002), rounds 1 to 3).
-- A failure while setting categories, whatever value it rejects with, is reported as
-  that step's failure: the post stays reported as uploaded and pool updates still run.
-  Each field of the error is read once and checked. The popup always shows a failure
-  message, as plain, bounded text or a fixed fallback, and the log line has a fixed form
-  ([T-007-F003](reviews/T-007.md#t-007-f003), rounds 1 to 3).
-- Tests through the background message handler cover these cases and a failed post
-  creation.
+- A tag whose name contains a percent escape is either categorized or reported as one
+  the instance cannot address, never as missing.
+- A test drives the encoding and the server's path decoding together.
 
 ---
 
