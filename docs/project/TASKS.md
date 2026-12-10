@@ -122,7 +122,14 @@ instances that do not offer the feature (REQ-001)
 
 ### Acceptance criteria
 
-To be finalized from nekomaru's approved design. At minimum: against an instance that
-offers it, the extension submits its scraped tags with their types and leaves categories,
-naming and aliases to the instance, and follows the instance's setting; against any other
-instance it behaves as T-007 left it; automated tests cover both.
+From nekomaru's approved design (its ARC-001 and ARCHITECTURE §6a, 2026-12-09):
+
+- The extension reads `importTags` from the instance's `GET /api/info` configuration. An
+  instance that reports it offers the feature.
+- When it is on, the extension sends its scraped tags as `tags` with a `tagTypes` object
+  of tag name to scraped type on post creation, skips its own category step, and shows
+  the tags the instance reports as created and as left in the default category.
+- When it is off, the extension sends no scraped tags and no types.
+- Against an instance that does not report it, the extension behaves as T-007 left it,
+  under its own option.
+- Automated tests cover the three cases through the background upload handler.
