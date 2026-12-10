@@ -18,6 +18,7 @@ import { isMobile } from "~/env";
 import { DeepReadonly } from "vue";
 import { cfg, usePopupStore } from "~/stores";
 import SzurubooruApi from "~/api";
+import { describeCategoryProgress } from "~/tagCategories";
 
 const pop = usePopupStore();
 const isSearchingForSimilarPosts = ref<number>(0);
@@ -41,6 +42,10 @@ const instanceSpecificData = readonly(
       return pop.selectedPost.instanceSpecificData[cfg.value.selectedSiteId];
     }
   }),
+);
+
+const categoryStatus = computed(() =>
+  describeCategoryProgress(instanceSpecificData.value?.uploadState?.updateTagsState),
 );
 
 watch(
@@ -389,11 +394,6 @@ async function fetchPostsInfo() {
   }
 }
 
-// Cool people would use https://kazupon.github.io/vue-i18n/guide/pluralization.html
-function getUpdatedTagsText(count: number) {
-  return `Updated ${count} tag${count > 1 ? "s" : ""}`;
-}
-
 function onResolutionLoaded(res: any) {
   // This no longer checks for `!pop.selectedPost.resolution` because the resolution can change if the contentUrl is updated.
   if (pop.selectedPost) {
@@ -475,12 +475,12 @@ useDark();
         >
       </div>
 
-      <div v-if="instanceSpecificData?.uploadState?.updateTagsState?.totalChanged" class="bg-success">
-        <span>{{ getUpdatedTagsText(instanceSpecificData.uploadState?.updateTagsState?.totalChanged) }}</span>
+      <div v-if="categoryStatus.updated" class="bg-success">
+        <span>{{ categoryStatus.updated }}</span>
       </div>
 
-      <div v-if="instanceSpecificData?.uploadState?.updateTagsState?.error" class="bg-danger">
-        <span>Couldn't set tag categories. {{ instanceSpecificData.uploadState.updateTagsState.error }}</span>
+      <div v-if="categoryStatus.failed" class="bg-danger">
+        <span>{{ categoryStatus.failed }}</span>
       </div>
 
       <!--
@@ -489,28 +489,8 @@ useDark();
 
       <div v-if="instanceSpecificData?.uploadState?.state == 'uploading'"><span>Uploading...</span></div>
 
-      <div
-        v-if="
-          instanceSpecificData?.uploadState?.updateTagsState?.total &&
-          instanceSpecificData.uploadState?.updateTagsState?.current == undefined &&
-          !instanceSpecificData.uploadState?.updateTagsState?.error
-        "
-      >
-        <span>{{ instanceSpecificData.uploadState?.updateTagsState?.total }} tags need a different category</span>
-      </div>
-
-      <div
-        v-if="
-          instanceSpecificData?.uploadState?.updateTagsState?.current &&
-          instanceSpecificData?.uploadState?.updateTagsState?.totalChanged == undefined &&
-          !instanceSpecificData.uploadState?.updateTagsState?.error
-        "
-      >
-        <span
-          >Updating tag {{ instanceSpecificData.uploadState?.updateTagsState?.current }}/{{
-            instanceSpecificData.uploadState?.updateTagsState?.total
-          }}</span
-        >
+      <div v-if="categoryStatus.note">
+        <span>{{ categoryStatus.note }}</span>
       </div>
 
       <div v-if="isSearchingForSimilarPosts > 0 && instanceSpecificData?.uploadState == undefined">

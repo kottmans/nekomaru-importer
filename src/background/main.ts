@@ -10,7 +10,7 @@ import {
 } from "~/models";
 import { PostAlreadyUploadedError, UpdatePoolRequest } from "~/api/models";
 import SzurubooruApi from "~/api";
-import { applyCategoryUpdates } from "~/tagCategories";
+import { applyCategoryUpdates, describeCategoryFailure } from "~/tagCategories";
 
 // Only on dev mode
 if (import.meta.hot) {
@@ -62,20 +62,25 @@ async function uploadPost(data: PostUploadCommandData) {
     const tagsWithCategory = data.post.tags.filter((x) => x.category);
     if (data.setTagCategories !== false && tagsWithCategory.length != 0) {
       try {
-        const plan = await applyCategoryUpdates(szuru, createdPost.tags, tagsWithCategory, (progress) => {
+        const result = await applyCategoryUpdates(szuru, createdPost.tags, tagsWithCategory, (progress) => {
           info.updateTagsState = progress;
           pushInfo();
         });
 
-        for (const skipped of plan.skipped) {
+        for (const skipped of result.skipped) {
           console.log(
             `Not adding the '${skipped.category}' category to the tag '${skipped.name}' because the szurubooru instance does not have this category.`,
           );
         }
-      } catch (ex: any) {
-        const error = getErrorMessage(ex);
-        console.error(`Couldn't set tag categories: ${error}`);
-        info.updateTagsState = { ...(info.updateTagsState ?? { total: 0 }), error };
+        for (const unchanged of result.unchanged) {
+          console.log(
+            `Not adding the '${unchanged.category}' category to the tag '${unchanged.name}' because the tag or the instance's categories changed during the upload.`,
+          );
+        }
+      } catch (ex: unknown) {
+        const failure = describeCategoryFailure(ex);
+        console.error(failure.log);
+        info.updateTagsState = { ...(info.updateTagsState ?? { total: 0 }), error: failure.message };
         pushInfo();
       }
     }

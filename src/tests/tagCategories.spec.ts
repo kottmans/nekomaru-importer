@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { MicroTag, TagCategory } from "~/api/models";
 import { PostUploadCommandData, TagDetails } from "~/models";
-import { planCategoryUpdates } from "~/tagCategories";
+import {
+  describeCategoryFailure,
+  describeCategoryProgress,
+  exactTagSearchTerm,
+  planCategoryUpdates,
+} from "~/tagCategories";
 
 const category = (name: string, isDefault = false): TagCategory => ({
   name,
@@ -86,5 +91,82 @@ describe("PostUploadCommandData", () => {
 
     expect(new PostUploadCommandData(post, site, false).setTagCategories).toBe(true);
     expect(new PostUploadCommandData(post, site, false, false).setTagCategories).toBe(false);
+  });
+});
+
+describe("exactTagSearchTerm", () => {
+  it("escapes every character the server's search syntax gives a meaning", () => {
+    expect(exactTagSearchTerm("re:zero")).toBe("re\\:zero");
+    expect(exactTagSearchTerm("...")).toBe("\\.\\.\\.");
+    expect(exactTagSearchTerm("-k-on!")).toBe("\\-k\\-on!");
+    expect(exactTagSearchTerm("a*b,c")).toBe("a\\*b\\,c");
+    expect(exactTagSearchTerm("back\\slash")).toBe("back\\\\slash");
+    expect(exactTagSearchTerm("^_^")).toBe("^_^");
+  });
+});
+
+describe("describeCategoryFailure", () => {
+  it("passes on a server description and names the error type in the log", () => {
+    expect(describeCategoryFailure({ name: "AuthError", description: "Insufficient privileges." })).toEqual({
+      message: "Insufficient privileges.",
+      log: "Couldn't set tag categories (AuthError).",
+    });
+  });
+
+  it("uses a JavaScript error's message", () => {
+    expect(describeCategoryFailure(new TypeError("Network Error"))).toEqual({
+      message: "Network Error",
+      log: "Couldn't set tag categories (TypeError).",
+    });
+  });
+
+  const unreadable = Object.defineProperty({}, "description", {
+    get() {
+      throw new Error("unreadable");
+    },
+  });
+  for (const value of [null, undefined, 0, "raw text", { name: "X y" }, { description: "   " }, unreadable]) {
+    it(`falls back to fixed text for ${JSON.stringify(value)}`, () => {
+      expect(describeCategoryFailure(value)).toEqual({
+        message: "The instance returned an unexpected error.",
+        log: "Couldn't set tag categories (unknown error).",
+      });
+    });
+  }
+});
+
+describe("describeCategoryProgress", () => {
+  it("shows nothing before the step starts", () => {
+    expect(describeCategoryProgress(undefined)).toEqual({});
+  });
+
+  it("shows the planned count, then progress", () => {
+    expect(describeCategoryProgress({ total: 1 })).toEqual({ note: "1 tag needs a different category" });
+    expect(describeCategoryProgress({ total: 3 })).toEqual({ note: "3 tags need a different category" });
+    expect(describeCategoryProgress({ total: 3, current: 2 })).toEqual({ note: "Updating tag 2/3" });
+  });
+
+  it("shows what changed and what was left alone when the step finishes", () => {
+    expect(describeCategoryProgress({ total: 3, current: 3, totalChanged: 3 })).toEqual({ updated: "Updated 3 tags" });
+    expect(describeCategoryProgress({ total: 3, current: 3, totalChanged: 1 })).toEqual({
+      updated: "Updated 1 tag",
+      note: "Left 2 tags unchanged because they changed on the instance during the upload",
+    });
+    expect(describeCategoryProgress({ total: 2, current: 2, totalChanged: 0 })).toEqual({
+      note: "Left 2 tags unchanged because they changed on the instance during the upload",
+    });
+  });
+
+  it("shows a failure, with any writes made before it", () => {
+    expect(describeCategoryProgress({ total: 0, error: "Insufficient privileges." })).toEqual({
+      failed: "Couldn't set tag categories. Insufficient privileges.",
+    });
+    expect(describeCategoryProgress({ total: 3, current: 2, totalChanged: 0, error: "Conflict." })).toEqual({
+      failed: "Couldn't set tag categories. Conflict.",
+    });
+    expect(describeCategoryProgress({ total: 3, current: 3, totalChanged: 2, error: "Conflict." })).toEqual({
+      updated: "Updated 2 tags before the error",
+      failed: "Couldn't set tag categories. Conflict.",
+    });
   });
 });
