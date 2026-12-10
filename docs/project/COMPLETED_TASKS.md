@@ -320,3 +320,11 @@ build and `web-ext lint` (0 errors, 12 warnings, 1 notice, the baseline) pass. T
 code commits apply cleanly to upstream at `ba70f248`.
 
 **Not verified:** an end-to-end import in Firefox against the development instance.
+
+### Correction — 2026-12-09
+
+T-007 is not offered upstream. The maintainer withdrew the agreement recorded in its scope:
+the fork is self-contained ([DEC-006](DECISIONS.md#dec-006)). The prepared branch was
+deleted unopened. The display checks were left unchanged partly to keep the change small
+for that offer; with the offer gone, they stay as scoped, because they show a default
+category in its own colour, as the instance does.

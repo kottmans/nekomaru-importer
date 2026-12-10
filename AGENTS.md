@@ -132,8 +132,8 @@ passing. A finding becomes a task only under the threshold in
 - `pnpm-lock.yaml` changes only through pnpm, in the task that changes dependencies.
 - Merging upstream is its own task, by merge commit, following
   [UPSTREAM](docs/UPSTREAM.md#sync-procedure). Never rebase `main`.
-- The `upstream` remote is fetch-only. A fix offered upstream is prepared on a branch from
-  `upstream/master`, only with the maintainer's agreement.
+- The `upstream` remote is fetch-only. Nothing is offered upstream; the fork is maintained
+  for its own use ([DEC-006](docs/project/DECISIONS.md#dec-006)).
 
 **Test against development only.** The extension is exercised against the isolated
 development instance of Nekomaru, in a temporary Firefox profile started by `web-ext`.
@@ -162,7 +162,7 @@ report. Prefer the platform and existing dependencies. Versions are pinned by th
 **Git.**
 
 - Work serially on `main`. Create no branch without a concrete need and the maintainer's
-  agreement; upstream contributions are the standing case.
+  agreement.
 - One commit per task. A coordination-file hunk that cannot be separated is noted in the
   commit message rather than used to justify a batched commit.
 - Use an imperative subject and a body that explains the behavior, defect or constraint.

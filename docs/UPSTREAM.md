@@ -43,11 +43,11 @@ Each sync is its own task.
 
 <a id="contributing-upstream"></a>
 
-## Contributing upstream
+## Not contributing upstream
 
-Fixes useful to other SzuruChrome users, starting with the feedback problem in issue #50,
-are offered upstream on a branch from `upstream/master`, with the maintainer's agreement,
-containing no fork-specific change such as the add-on ID.
+Nothing is offered upstream: no pull requests, patches or issues
+([DEC-006](project/DECISIONS.md#dec-006)). The upstream project is tracked only to take its
+changes in, by the sync procedure above.
 
 <a id="register"></a>
 

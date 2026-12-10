@@ -23,11 +23,12 @@ Current navigation, maintained by the Planner.
 | ID | Subject | Status | Amendments |
 |---|---|---|---|
 | [DOC-001](#doc-001) | Documentation convention: Standard profile, installed application | Accepted | — |
-| [DEC-001](#dec-001) | Public GitHub fork named `nekomaru-importer` | Accepted | — |
+| [DEC-001](#dec-001) | Public GitHub fork named `nekomaru-importer` | Accepted | [DEC-006](#dec-006) |
 | [DEC-002](#dec-002) | Baseline is upstream v0.14.1, `ba70f248` | Accepted | — |
-| [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | — |
-| [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | — |
+| [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | [DEC-006](#dec-006) |
+| [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-006](#dec-006) |
 | [DEC-005](#dec-005) | No GitVersion; versioning is chosen with the Phase 5 release | Accepted | — |
+| [DEC-006](#dec-006) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -230,3 +231,34 @@ Remove GitVersion and its configuration. Builds take their version from `package
 Unsigned CI builds are for testing and need no meaningful version. Keeping GitVersion would
 add a .NET toolchain and a third-party action to every run for a value nothing uses yet,
 and the scheme is better chosen together with the add-on ID and signing.
+
+---
+
+<a id="dec-006"></a>
+
+## DEC-006 — The fork is self-contained; nothing is offered upstream
+
+**Status:** Accepted · **Date:** 2026-12-09 · **Source:** Maintainer instruction,
+2026-12-09
+
+### Context
+
+[DEC-001](#dec-001), [DEC-003](#dec-003) and [DEC-004](#dec-004) assumed that fixes useful
+to other users might be offered to the upstream project, and the first such offer was
+prepared for [T-007](COMPLETED_TASKS.md#t-007). The maintainer declined it: Nekomaru Importer is a fork maintained for its
+own use, not a continuation of the upstream project.
+
+### Decision
+
+Nothing is offered upstream: no pull requests, patches or issues. The repository stays a
+public GitHub fork, and the `upstream` remote stays fetch-only, used only to take upstream
+changes in under [DEC-004](#dec-004)'s sync procedure.
+
+### Consequences
+
+- Amends DEC-001: contributing upstream is no longer part of its rationale.
+- Amends DEC-003: there are no upstream contribution branches, so branches need a
+  concrete need and the maintainer's agreement, with no standing case.
+- Amends DEC-004: fixes are not offered upstream.
+- Small, local diffs to upstream files still matter, because they keep upstream merges
+  cheap.

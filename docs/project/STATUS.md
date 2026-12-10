@@ -31,16 +31,14 @@ Nothing.
 - [T-007](COMPLETED_TASKS.md#t-007) — new tags get their source category whatever the
   default category is named, under an option. Closed under the maintainer's delegation
   after four review rounds ([record](reviews/T-007.md)), with one accepted Medium limit:
-  names containing a percent escape are left unchanged ([T-009](TASKS.md#t-009)). To be
-  offered upstream.
+  names containing a percent escape are left unchanged ([T-009](TASKS.md#t-009)).
 
 ## Next
 
 1. Phase 2 starts with [T-006](TASKS.md#t-006) (no credentials in console output), which
    the maintainer scheduled, then T-005 against the Nekomaru development instance
    (nekomaru T-003, complete).
-2. Offer T-007 upstream as a pull request, once the maintainer approves its text. T-008
-   later hands the category rules to an instance that offers them (REQ-021).
+2. T-008 later hands the category rules to an instance that offers them (REQ-021).
 
 ## Current risks
 
