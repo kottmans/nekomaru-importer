@@ -116,7 +116,9 @@ describe("describeCategoryFailure", () => {
   });
 
   it("uses the message when the description has no text", () => {
-    expect(describeCategoryFailure({ description: "\u0000\u0007\n\u200b", message: "Timed out" }).message).toBe("Timed out");
+    expect(describeCategoryFailure({ description: "\u0000\u0007\n\u200b", message: "Timed out" }).message).toBe(
+      "Timed out",
+    );
   });
 
   it("reads each field once, so a changing value cannot slip past the checks", () => {
