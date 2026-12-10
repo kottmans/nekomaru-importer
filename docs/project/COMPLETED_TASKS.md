@@ -558,9 +558,27 @@ tested in isolation yet.
 **Also checked in the same runs:** no API token or `Authorization` value in 175 lines of
 browser console output (T-006), and T-008's tag import and source rules (recorded there).
 
-**Next:** [T-010](TASKS.md#t-010), the design of the fix.
+**Next:** [T-010](COMPLETED_TASKS.md#t-010), the design of the fix.
 
 **Review:** part of the maintainer's combined review.
+
+### Review round 1 corrections — 2026-12-10
+
+[T-005-F001](reviews/T-005.md#round-1): the harness created its API token before the
+`try`/`finally`, so a failed browser launch skipped revoking it and removing the profile.
+A failed post or tag deletion during cleanup also stopped the revocation. Now:
+- All of setup, token and browser launch included, runs inside the `try`.
+- Each cleanup step runs on its own, its failure reported and counted as a failed run:
+  quitting Firefox, deleting the run's posts, deleting its tags, revoking the token,
+  removing the profile.
+- The API helper's errors name the method, the first path segment and the status only,
+  since a `user-token/<name>/<token>` path holds the token.
+- A missing Firefox binary is reported as a setup failure; before, it ended Node before
+  cleanup ran.
+
+**Checked:** a run with a nonexistent Firefox path ended with "setup: Firefox could not
+start: ENOENT", then the cleanup line, and left no harness token on the development
+instance. The `TASKS.md` link to T-010 above now points at its completed record.
 
 ---
 

@@ -32,8 +32,12 @@ export async function launch({ firefox, profile, port, onOutput }) {
   );
   proc.stdout.on("data", onOutput);
   proc.stderr.on("data", onOutput);
+  // A missing binary is an error event; unhandled, it would end the harness before cleanup.
+  let failure;
+  proc.on("error", (ex) => (failure = ex));
   for (let i = 0; i < 150; i++) {
     await sleep(200);
+    if (failure) throw new Error(`Firefox could not start: ${failure.code ?? "error"}`);
     try {
       const ws = await connect(`ws://127.0.0.1:${port}/session`);
       const session = new Session(ws, proc);

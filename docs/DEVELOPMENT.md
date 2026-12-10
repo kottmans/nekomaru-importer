@@ -93,7 +93,9 @@ defects is the one committed with T-005.
 What it does, so that nothing it touches is a surprise:
 
 - It reads the development credentials file and never copies it. It creates an API token
-  for the regular user, configures the add-on with it, and deletes the token at the end.
+  for the regular user, configures the add-on with it, and deletes the token at the end,
+  also when setup, a scenario or another cleanup step fails. Its own error messages never
+  include a request path, which can hold the token.
 - It copies `extension/` and the Firefox profile into a temporary directory, removed at
   the end. The copy gets a test-only add-on ID; Firefox runs with
   `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`, because WebDriver BiDi does not navigate to extension

@@ -38,59 +38,80 @@ const creds = JSON.parse(readFileSync(opts.credentials, "utf8"));
 const basic = (who) => "Basic " + Buffer.from(`${creds[who].name}:${creds[who].password}`).toString("base64");
 const RUN = Date.now() % 1000000;
 
+/**
+ * A request to the instance's API. An error names the method, the first path segment and
+ * the status only: a path such as user-token/<name>/<token> carries the token.
+ */
 async function api(method, path, auth, body) {
   const res = await fetch(new URL("/api/" + path, opts.instance), {
     method,
     headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: auth },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status} ${data.name}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const name = /^[A-Za-z]{1,64}$/.test(data.name ?? "") ? ` ${data.name}` : "";
+    throw new Error(`${method} ${path.split(/[/?]/)[0]}: HTTP ${res.status}${name}`);
+  }
   return data;
 }
 
-// ---------- setup ----------
-const work = mkdtempSync(join(tmpdir(), "nekomaru-importer-e2e-"));
+// ---------- setup (cleaned up by the finally block at the end, whatever fails) ----------
+let work, pages, proxy, token, site, tokenAuth, startMax, ff;
 const output = [];
-const pages = await startPageServer();
-const proxy = await startProxy(opts.instance);
-const token = await api("POST", `user-token/${encodeURIComponent(creds.user.name)}`, basic("user"), {
-  note: "importer e2e reproduction run",
-  enabled: true,
-});
-const site = { id: crypto.randomUUID(), domain: proxy.origin, username: creds.user.name, authToken: token.token };
-const tokenAuth = "Token " + Buffer.from(`${site.username}:${site.authToken}`).toString("base64");
-const startMax = (await api("GET", "posts/?limit=1&fields=id", tokenAuth)).results[0]?.id ?? 0;
+let failed = false;
+/** Run one cleanup step; a failure is reported and does not stop the steps after it. */
+async function cleanupStep(what, fn) {
+  try {
+    return await fn();
+  } catch (ex) {
+    failed = true;
+    console.log(`cleanup: couldn't ${what}: ${ex.message}`);
+  }
+}
 
-cpSync(resolve(opts.extension), join(work, "ext"), { recursive: true });
-const manifest = JSON.parse(readFileSync(join(work, "ext/manifest.json"), "utf8"));
-manifest.browser_specific_settings = { gecko: { id: TEST_ADDON_ID } };
-writeFileSync(join(work, "ext/manifest.json"), JSON.stringify(manifest));
-const prefs = {
-  "extensions.webextensions.uuids": JSON.stringify({ [TEST_ADDON_ID]: TEST_UUID }),
-  "devtools.console.stdout.chrome": true,
-  "devtools.console.stdout.content": true,
-  "browser.shell.checkDefaultBrowser": false,
-  "datareporting.policy.dataSubmissionEnabled": false,
-  "browser.aboutwelcome.enabled": false,
-  "app.update.enabled": false,
-  "extensions.update.enabled": false,
-};
-const profile = join(work, "profile");
-mkdirSync(profile);
-writeFileSync(
-  join(profile, "user.js"),
-  Object.entries(prefs)
-    .map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
-    .join("\n"),
-);
+async function setUp() {
+  work = mkdtempSync(join(tmpdir(), "nekomaru-importer-e2e-"));
+  pages = await startPageServer();
+  proxy = await startProxy(opts.instance);
+  token = await api("POST", `user-token/${encodeURIComponent(creds.user.name)}`, basic("user"), {
+    note: "importer e2e reproduction run",
+    enabled: true,
+  });
+  site = { id: crypto.randomUUID(), domain: proxy.origin, username: creds.user.name, authToken: token.token };
+  tokenAuth = "Token " + Buffer.from(`${site.username}:${site.authToken}`).toString("base64");
+  startMax = (await api("GET", "posts/?limit=1&fields=id", tokenAuth)).results[0]?.id ?? 0;
 
-const ff = await launch({
-  firefox: opts.firefox,
-  profile,
-  port: Number(opts.port),
-  onOutput: (chunk) => output.push(chunk.toString()),
-});
+  cpSync(resolve(opts.extension), join(work, "ext"), { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(work, "ext/manifest.json"), "utf8"));
+  manifest.browser_specific_settings = { gecko: { id: TEST_ADDON_ID } };
+  writeFileSync(join(work, "ext/manifest.json"), JSON.stringify(manifest));
+  const prefs = {
+    "extensions.webextensions.uuids": JSON.stringify({ [TEST_ADDON_ID]: TEST_UUID }),
+    "devtools.console.stdout.chrome": true,
+    "devtools.console.stdout.content": true,
+    "browser.shell.checkDefaultBrowser": false,
+    "datareporting.policy.dataSubmissionEnabled": false,
+    "browser.aboutwelcome.enabled": false,
+    "app.update.enabled": false,
+    "extensions.update.enabled": false,
+  };
+  const profile = join(work, "profile");
+  mkdirSync(profile);
+  writeFileSync(
+    join(profile, "user.js"),
+    Object.entries(prefs)
+      .map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
+      .join("\n"),
+  );
+
+  ff = await launch({
+    firefox: opts.firefox,
+    profile,
+    port: Number(opts.port),
+    onOutput: (chunk) => output.push(chunk.toString()),
+  });
+}
 
 // ---------- helpers ----------
 let pageTab;
@@ -403,8 +424,8 @@ const scenarios = {
 };
 
 // ---------- run ----------
-let failed = false;
 try {
+  await setUp();
   await ff.send("webExtension.install", { extensionData: { type: "path", path: join(work, "ext") } });
   pageTab = (await ff.contexts())[0].context;
   await configure();
@@ -425,27 +446,49 @@ try {
     leaked ? "FAILED" : "ok",
     `${console_.split("\n").length} lines of browser output checked`,
   );
+} catch (ex) {
+  failed = true;
+  console.log(`HARNESS ERROR    setup: ${ex.message}`);
 } finally {
-  rules([]);
-  await ff.quit();
-  // Delete only posts made from this run's generated files, then this run's tags and token.
+  // Each step runs whatever failed before it; the token and the profile go last but always.
+  if (proxy) proxy.state.rules = [];
+  await cleanupStep("quit Firefox", () => ff?.quit());
   const admin = basic("admin");
-  const mine = (await api("GET", `posts/?query=id-min:${startMax + 1}&limit=100&fields=id,version,checksum`, admin))
-    .results;
   let deleted = 0;
-  for (const post of mine.filter((p) => pages.served.has(p.checksum))) {
-    await api("DELETE", `post/${post.id}`, admin, { version: post.version });
-    deleted++;
+  let tags = [];
+  if (startMax !== undefined) {
+    // Delete only posts made from this run's generated files, then this run's tags.
+    await cleanupStep("delete this run's posts", async () => {
+      const mine = (await api("GET", `posts/?query=id-min:${startMax + 1}&limit=100&fields=id,version,checksum`, admin))
+        .results;
+      for (const post of mine.filter((p) => pages.served.has(p.checksum))) {
+        await cleanupStep(`delete post ${post.id}`, () =>
+          api("DELETE", `post/${post.id}`, admin, { version: post.version }),
+        );
+        deleted++;
+      }
+    });
+    await cleanupStep("delete this run's tags", async () => {
+      tags = (await api("GET", `tags/?query=e2e_*_${RUN}&limit=100&fields=names,version`, admin)).results;
+      for (const tag of tags) {
+        await cleanupStep("delete a tag", () =>
+          api("DELETE", `tag/${encodeURIComponent(tag.names[0])}`, admin, { version: tag.version }),
+        );
+      }
+    });
   }
-  const tags = (await api("GET", `tags/?query=e2e_*_${RUN}&limit=100&fields=names,version`, admin)).results;
-  for (const tag of tags)
-    await api("DELETE", `tag/${encodeURIComponent(tag.names[0])}`, admin, { version: tag.version });
-  await api("DELETE", `user-token/${encodeURIComponent(creds.user.name)}/${token.token}`, basic("user"), {
-    version: token.version,
-  });
-  pages.close();
-  proxy.close();
-  rmSync(work, { recursive: true, force: true });
-  console.log(`cleanup: deleted ${deleted} posts and ${tags.length} tags made by this run, and its token`);
+  if (token) {
+    await cleanupStep("revoke the run's token", () =>
+      api("DELETE", `user-token/${encodeURIComponent(creds.user.name)}/${token.token}`, basic("user"), {
+        version: token.version,
+      }),
+    );
+  }
+  pages?.close();
+  proxy?.close();
+  if (work) await cleanupStep("remove the profile", () => rmSync(work, { recursive: true, force: true }));
+  console.log(
+    `cleanup: deleted ${deleted} posts and ${tags.length} tags made by this run${token ? ", and its token" : ""}`,
+  );
 }
 process.exit(failed || results.some((r) => r.outcome == "FAILED") ? 1 : 0);
