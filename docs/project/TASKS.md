@@ -129,6 +129,9 @@ From nekomaru's approved design (its ARC-001 and ARCHITECTURE §6a, 2026-12-09):
 - When it is on, the extension sends its scraped tags as `tags` with a `tagTypes` object
   of tag name to scraped type on post creation, skips its own category step, and shows
   the tags the instance reports as created and as left in the default category.
+- The extension holds no type-to-category mapping of its own for such an instance: the
+  instance applies its `url_import.type_categories` mapping, its aliases and its naming to
+  the types the extension sends.
 - When it is off, the extension sends no scraped tags and no types.
 - Against an instance that does not report it, the extension behaves as T-007 left it,
   under its own option.
