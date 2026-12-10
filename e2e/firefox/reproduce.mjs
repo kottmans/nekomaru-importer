@@ -405,7 +405,24 @@ const scenarios = {
     await freshPage();
     const tab = await openPopup();
     const referrer = `https://referrer.example/post/${RUN}`;
-    await withStore(tab, `post.referrer = ${JSON.stringify(referrer)}; return true;`);
+    // On every entry: the page's image is scraped twice, and the popup's hook takes the
+    // first entry with the image's URL.
+    await withStore(tab, `popup.posts.forEach((p) => (p.referrer = ${JSON.stringify(referrer)})); return true;`);
+    // The page's own request for the image while the popup shows it: neither the popup's
+    // hook nor the background's may change its Referer, which is the page.
+    const fromTabAt = Date.now();
+    const pageUrl = await ff.eval(
+      pageTab,
+      `fetch("/img/${RUN * 100 + pageNumber}.png", { cache: "no-store" }).then(() => location.href)`,
+    );
+    const fromTab = pages.requestsSince(fromTabAt).filter((r) => r.method == "GET");
+    // The popup's own request for it, as its preview makes, keeps the post's Referer.
+    const fromPopupAt = Date.now();
+    await ff.eval(
+      tab,
+      `fetch("${pages.origin}/img/${RUN * 100 + pageNumber}.png", { cache: "no-store" }).then((r) => r.status)`,
+    );
+    const fromPopup = pages.requestsSince(fromPopupAt).filter((r) => r.method == "GET");
     const t = Date.now();
     await click(tab, "Import");
     const seen = await until(tab, 8, uploaded);
@@ -415,12 +432,16 @@ const scenarios = {
       uploaded(seen.last) &&
       own.length == 1 &&
       !images.some((r) => r.marked) &&
-      !images.some((r) => r.method == "OPTIONS");
+      !images.some((r) => r.method == "OPTIONS") &&
+      fromTab.length == 1 &&
+      fromTab[0].referer == pageUrl &&
+      fromPopup.length == 1 &&
+      fromPopup[0].referer == referrer;
     check(
       "referrer-only-on-own-fetch",
       "T-011",
       ok,
-      `${seen.last}; image requests since Import: ${JSON.stringify(images.map(({ method, referer, marked }) => ({ method, referer, marked })))}`,
+      `${seen.last}; the page's own request: ${JSON.stringify(fromTab.map(({ referer }) => ({ referer })))}; the popup's: ${JSON.stringify(fromPopup.map(({ referer }) => ({ referer })))}; image requests since Import: ${JSON.stringify(images.map(({ method, referer, marked }) => ({ method, referer, marked })))}`,
     );
     await ff.close(tab);
   },

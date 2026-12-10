@@ -746,20 +746,23 @@ Findings from the [round 1 review](reviews/T-011.md#round-1):
   hook swaps that header for the Referer registered under the ID and changes no other
   request, so a tab's request is never touched. Each overlapping fetch has its own ID. The
   popup's hook leaves marked requests alone and returns no headers for requests it does not
-  change, so it cannot undo the background page's change.
+  change, so it cannot undo the background page's change. It also gave a tab's request for
+  a scraped image's URL the post's Referer while the popup was open; it now changes only
+  requests from the extension's own pages (`fromExtensionPage`), such as its image
+  preview.
 - **T-011-F004.** The popup's HEAD request for the content's details had no deadline. It
   now has the source fetch's deadline (`headWithDeadline`, `cfg.timeouts.fetch`). A timeout
   is logged and handled like any failed check, as before.
 
 Also: the trailing blank line in `DECISIONS.md` is removed.
 
-**Tests:** 16 new across 6 files.
+**Tests:** 18 new across 6 files.
 
 | File | New tests | What they cover |
 |---|---|---|
 | `src/tests/operations.spec.ts` | 7 | revisions within one millisecond; an earlier reply against a later broadcast; a new search clearing the old result; 502, 503 and 504 as no answer whatever the body; the instance's own 500 kept |
 | `src/tests/uploadPost.spec.ts` | 5 | an unknown outcome on a gateway answer; a fresh search after it; the marker-based Referer (only with the marked fetch, never a tab's request to the same URL, overlapping fetches, no marker without a referrer) |
-| `src/tests/referrer.spec.ts` | 3 | the marker helpers |
+| `src/tests/referrer.spec.ts` | 5 | the marker helpers; requests from the extension's own pages only |
 | `src/tests/source.spec.ts` | 2 | the HEAD deadline |
 
 **Mutation checks** (each against one reverted fix):
@@ -774,7 +777,10 @@ Also: the trailing blank line in `DECISIONS.md` is removed.
   unknown outcome naming the status, and Find similar sends a new search after one that
   found nothing.
 - `referrer-only-on-own-fetch`: the page server receives the background page's fetch with
-  the post's Referer, no marker header and no preflight request.
+  the post's Referer, no marker header and no preflight request. With the popup open and
+  the Referer set on every scraped entry, the page's own request for the image keeps the
+  page as its Referer and the popup's own request carries the post's. Against the popup
+  hook before `fromExtensionPage`, the page's request carried the post's Referer.
 - `hung-source-preflight`: with HEAD requests unanswered, the automatic Find Similar result
   appears after the deadlines.
 

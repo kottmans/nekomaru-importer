@@ -7,7 +7,7 @@ import { Runtime, WebRequest } from "webextension-polyfill";
 import { cfg, useMergeStore, usePopupStore } from "~/stores";
 import { refreshTagCategoryColorMap } from "~/dynamicStyle";
 import { describeCommand } from "~/logging";
-import { isMarked } from "~/referrer";
+import { fromExtensionPage, isMarked } from "~/referrer";
 
 const pop = usePopupStore();
 const merge = useMergeStore();
@@ -56,8 +56,9 @@ onMounted(() => {
   browser.webRequest.onBeforeSendHeaders.addListener(
     (details: WebRequest.OnBeforeSendHeadersDetailsType): WebRequest.BlockingResponse => {
       // The background page sets the Referer of its own fetches (see ~/referrer). Returning
-      // headers for those, or for any request left unchanged, could undo its change.
-      if (isMarked(details)) return {};
+      // headers for those, or for any request left unchanged, could undo its change. A
+      // tab's request is never changed: only the popup's own, such as its image preview.
+      if (isMarked(details) || !fromExtensionPage(details, browser.runtime.getURL(""))) return {};
 
       // Find which ScrapedPost this belongs to, if any.
       const post = pop.getPostForContentUrl(details.url);

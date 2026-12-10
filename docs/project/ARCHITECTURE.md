@@ -117,8 +117,9 @@ no longer cancels it. Staging by content needs the post's `Referer`. The backgro
 fetch carries a marker header with a random ID, and its `webRequest` hook swaps that
 header for the `Referer` registered under the ID. A request without the marker, such as a
 tab's, is never changed, and overlapping fetches of the same URL keep their own. The
-popup's own hook leaves marked requests alone. A missing per-instance entry is created,
-never a silent return.
+popup's own hook, which gives its image preview the post's `Referer`, leaves marked
+requests alone and changes only requests from the extension's own pages, never a tab's.
+A missing per-instance entry is created, never a silent return.
 
 **Every request has a deadline.** Instance requests time out: 30 seconds for reads, 120
 for the reverse search, 300 for staging and post creation (the instance may download a
