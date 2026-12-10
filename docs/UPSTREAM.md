@@ -69,26 +69,26 @@ against the scraper code only, not against the live sites.
 
 | Disposition | Count |
 |---|---|
-| Fix in fork | 2 |
+| Fix in fork | 3 |
 | Fixed at baseline | 1 |
 | neo-scraper | 3 |
 | Watch | 3 |
-| Feature | 9 |
+| Feature | 8 |
 
-No new task is proposed. The pull request (#57) is an input to the IMPORT-001 fix design,
-which reworks the same result links.
+The triage proposed no new task. On 2026-12-10 the maintainer required tag types to carry
+over (REQ-020), which made #65 a task (T-007). The pull request (#57) is an input to the
+IMPORT-001 fix design, which reworks the same result links.
 
 <a id="feature-candidates"></a>
 
 ### Feature candidates
 
-The 9 feature requests are candidates for later improvements. None is planned; a chosen
+The 8 feature requests are candidates for later improvements. None is planned; a chosen
 candidate becomes a requirement and a phase in the plan. The first release puts
 reliability first (REQ-034).
 
 - **Strongest:** choosing or correcting the image to import (#14), which also works
-  around scraper misses such as #52 and #61; configurable mapping of scraped tag
-  categories (#65), which overlaps Nekomaru's Phase 4 metadata mapping.
+  around scraper misses such as #52 and #61.
 - **Useful, with a permission review (NFR-004):** importing several selected tabs at once
   (#36) and keyboard shortcuts for importing (#70).
 - **Later:** importing a whole pool from a site's pool page (#18); an icon of the
@@ -115,7 +115,7 @@ reliability first (REQ-034).
 | [#53](https://github.com/neobooru/SzuruChrome/issues/53) | Feature request: Automatic conversion of "ugoira" (animated images) Pixiv posts into GIF/WEBM/etc. files. | Feature | Same request as #21. |
 | [#60](https://github.com/neobooru/SzuruChrome/issues/60) | Feature request: Select unsafe when the artwork has R-18 tag on Pixiv | Fixed at baseline | The pinned scraper sets the rating to unsafe when the page links the R-18 tag (`dist/engines/Pixiv.js` in 0.11.1), and the popup uses the scraped rating (`ScrapedPostDetails` in `src/models/index.ts`). Not verified on the live site. |
 | [#61](https://github.com/neobooru/SzuruChrome/issues/61) | Feature request: Bluesky support. | neo-scraper | Basic support exists. When no full-size image is open, the Bluesky engine takes any feed image on the page (`dist/engines/Bluesky.js` in 0.11.1), which matches the report of the timeline's first image being picked. |
-| [#65](https://github.com/neobooru/SzuruChrome/issues/65) | Feature request: Automatic categorization of tags on import | Feature | Partly present since 2021 (`73c0d3f`): after upload, new tags get the scraped category when the instance has a category of the same name (`src/background/main.ts`). Configurable category mapping is not implemented. |
+| [#65](https://github.com/neobooru/SzuruChrome/issues/65) | Feature request: Automatic categorization of tags on import | Fix in fork — T-007 | Present since 2021 (`73c0d3f`) but conditional: after upload, only tags whose category is literally named `default` get the scraped category (`src/background/main.ts`), so an instance whose default category has another name never categorizes any. REQ-020. |
 | [#69](https://github.com/neobooru/SzuruChrome/issues/69) | Input fields are getting hidden behind keyboard on Android | Watch | The manifest declares Firefox for Android (`gecko_android` in `src/manifest.ts`); the layout problem is unverified. Desktop Firefox is the fork's primary target (REQ-002). |
 | [#70](https://github.com/neobooru/SzuruChrome/issues/70) | Feature Request: Add customizable hotkeys to quickly save images | Feature | Would add a `commands` manifest entry (NFR-004) and an import path that does not open the popup. |
 | [#71](https://github.com/neobooru/SzuruChrome/issues/71) | e621 doesn't import tags | neo-scraper | The e621 engine reads tags from the page's tag list (`dist/engines/e621.js` in 0.11.1). The report says only the fallback engine ran; the upstream maintainer could not reproduce it on 2026-08-18, the day 0.11.1 was published. Unverified. |

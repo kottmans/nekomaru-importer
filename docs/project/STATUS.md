@@ -34,6 +34,8 @@ Nothing in progress.
 1. Phase 2 starts with [T-006](TASKS.md#t-006) (no credentials in console output), which
    the maintainer scheduled, then T-005 against the Nekomaru development instance
    (nekomaru T-003, complete).
+2. [T-007](TASKS.md#t-007) carries tag types into instances whose default category is
+   not named `default` (REQ-020, required by the maintainer on 2026-12-10).
 
 ## Current risks
 

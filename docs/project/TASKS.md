@@ -74,3 +74,33 @@ console output that can contain the instance configuration.
   logging paths and fail if the token appears in console output.
 - Errors still identify the failing operation, endpoint and status, so diagnosis remains
   possible.
+
+---
+
+<a id="t-007"></a>
+
+## T-007 — Carry tag types into instances whose default category has another name
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 2 (carried in; not a Phase 2 deliverable)
+**Depends on:** T-002
+**Relevant context:** REQ-020; upstream issue #65; nekomaru REQ-030 and T-017, which give
+pasted links the same behavior on the server
+**Risk:** Low — one comparison in the post-upload tag update, and two display checks
+**Required checks:** lint, tests, build
+
+### Scope
+
+After an upload, the extension sets the scraped category only on tags whose category is
+literally named `default` (`src/background/main.ts`), so on an instance whose default
+category has another name no tag is ever categorized. Use the default category the
+instance reports (`default: true` in its tag-category list) there and in the two display
+checks that assume the same name (`src/utils.ts`, `src/options/App.vue`).
+
+### Acceptance criteria
+
+- With a default category of any name and categories named after the scraped types, an
+  imported post's new tags get those categories; tags already in a non-default category
+  are unchanged; types with no matching category stay in the default category.
+- Automated tests cover a default category named `default` and one with another name.

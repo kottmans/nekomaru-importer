@@ -55,6 +55,14 @@ matches upstream issue #50; its cause has not been reproduced.
 | REQ-017 | Closing and reopening the popup does not lose the result of a tracked operation. | Brief |
 | REQ-018 | Automated regression tests cover the original failure scenarios once they are reproduced. | Brief |
 
+<a id="req-tags"></a>
+
+## 3a. Tag import
+
+| ID | Requirement | Source |
+|---|---|---|
+| REQ-020 | Every scraped tag is imported, and each tag's type at the source becomes its category on the instance when the instance has a category of that name, whatever the instance's default category is called. A tag that already has a non-default category is never changed. | Maintainer (2026-12-10) |
+
 <a id="req-history"></a>
 
 ## 4. Operation history — IMPORT-001, phase 2 (to be scoped)
