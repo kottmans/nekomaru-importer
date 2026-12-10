@@ -1,9 +1,9 @@
 # Project Status — Nekomaru Importer
 
 **Current phase:** Phase 2 — Reliable feedback (IMPORT-001)
-**Overall state:** Phase 2 implemented: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox; awaits the combined review
+**Overall state:** Phase 2 implemented: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox; combined review round 1 corrections made, awaiting the focused re-review
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main`, local, after T-005)
+**Last verified against repository:** 2026-12-10 (`main` at `ad5291f`, local)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -55,8 +55,11 @@
 
 ## Next
 
-1. The maintainer's combined review, which Phase 2's exit needs; then Phase 4 scoping.
-2. After the review, a push of T-005 to T-011.
+1. The focused re-review of the round 1 corrections, which Phase 2's exit needs. Round 1
+   of the combined review ([index](REVIEWS.md)) approved T-009 and T-010 and requested
+   changes in T-005, T-006, T-008 (one Critical finding) and T-011; each correction is
+   recorded in its task. Then Phase 4 scoping.
+2. After the review and the maintainer's approval, a push of T-005 to T-011.
 
 ## Current risks
 

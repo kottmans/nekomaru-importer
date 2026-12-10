@@ -791,5 +791,8 @@ Two full runs against the development instance with 8-second deadlines:
   popup opened on the image page did not list its posts within the harness's 10-second
   wait. It passed in 4 later runs, alone and after the scenarios that preceded it.
 - **Second run:** all 20 checks `ok`.
+- **Third run,** after the popup hook change, against the development instance rebuilt
+  with nekomaru's round 1 corrections (`37af4541`): all 20 checks `ok`, and no token in 274
+  lines of browser output.
 
 ---
