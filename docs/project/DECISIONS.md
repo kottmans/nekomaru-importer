@@ -27,6 +27,7 @@ Current navigation, maintained by the Planner.
 | [DEC-002](#dec-002) | Baseline is upstream v0.14.1, `ba70f248` | Accepted | — |
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | — |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | — |
+| [DEC-005](#dec-005) | No GitVersion; versioning is chosen with the Phase 5 release | Accepted | — |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -204,3 +205,28 @@ evaluated upstream issue and pull request (17 and 1 at the baseline) with a disp
 Actionable entries become `T-###` tasks only under the task-creation threshold, and the
 maintainer decides scope. Upstream changes are merged into `main` by merge commit in a
 dedicated task; `main` is never rebased.
+
+<a id="dec-005"></a>
+
+## DEC-005 — No GitVersion; versioning is chosen with the Phase 5 release
+
+**Status:** Accepted · **Date:** 2026-12-09 · **Source:** Planner, under the maintainer's
+delegation of pending decisions
+
+### Context
+
+Upstream's workflow computed `VITE_SZ_VERSION` with GitVersion, which needs a .NET SDK and
+an action pinned to an unmaintained major version, configured by `GitVersion.yml`. T-004
+asked whether it stays.
+
+### Decision
+
+Remove GitVersion and its configuration. Builds take their version from `package.json`
+(`0.0.0`) until the release versioning scheme is chosen with the signed release in Phase 5
+(REQ-033), which may set `VITE_SZ_VERSION` from a tag or another source.
+
+### Rationale
+
+Unsigned CI builds are for testing and need no meaningful version. Keeping GitVersion would
+add a .NET toolchain and a third-party action to every run for a value nothing uses yet,
+and the scheme is better chosen together with the add-on ID and signing.

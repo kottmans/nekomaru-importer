@@ -111,25 +111,25 @@ by page CORS rules.
   script (`vite.config.content.ts`) into `extension/dist/`.
 - `scripts/prepare.ts` writes `extension/manifest.json` from `src/manifest.ts`. The add-on
   ID comes from the `SZ_GECKO_ID` environment variable; without it the manifest has no
-  `browser_specific_settings`. The version comes from `VITE_SZ_VERSION`, set by GitVersion
-  in upstream CI, falling back to `package.json` (`0.0.0`).
+  `browser_specific_settings`. The version comes from `VITE_SZ_VERSION` when set, falling
+  back to `package.json` (`0.0.0`); nothing sets it until the versioning scheme is chosen
+  in Phase 5 ([DEC-005](DECISIONS.md#dec-005)).
 - `web-ext` builds, runs and signs the extension (`package.json` scripts).
-- Upstream CI (`.github/workflows/build.yaml`) runs on branch pushes that touch `src/`,
-  `extension/`, `package.json` or `pnpm-lock.yaml`, on any tag push (GitHub does not apply
-  path filters to tags), and on manual dispatch. Every run builds an unsigned package.
-  Signing with upstream's add-on IDs and Mozilla credentials is gated: the unlisted build
-  runs only on `master` or a `v*` tag; the listed (AMO) build runs on a `v*` tag, and its
-  intended manual-dispatch arm compares the string input to a Boolean, so as written it
-  does not match. On this fork's `main` an ordinary push would run only the unsigned build.
-  Actions are disabled in this fork until `T-004` replaces the workflow.
+- Continuous integration (`.github/workflows/ci.yaml`, T-004) runs on GitHub-hosted
+  Ubuntu runners for pushes to `main`, pull requests and manual dispatch: install from the
+  lockfile, lint, test, build, `web-ext lint`, and upload the unsigned `extension/`
+  directory as a run artifact kept for 14 days. It has read-only repository access, uses
+  no secrets, sets no add-on ID, signs nothing and pins third-party actions to commit
+  hashes. Upstream's workflow, which signed with upstream's add-on IDs and Mozilla
+  credentials, and its GitVersion setup were removed.
 
 <a id="arch-testing"></a>
 
 ## 7. Testing architecture
 
-Vitest is configured (`pnpm test`), with jsdom and `@vue/test-utils` available. At the
-baseline the only tests are a placeholder and a component test that imports a
-`Logo.vue` that does not exist. Commands and gates are in [TESTING](TESTING.md).
+Vitest is configured (`pnpm test`), with jsdom and `@vue/test-utils` available. The only
+test is upstream's placeholder; upstream's component test for a `Logo.vue` that does not
+exist was removed in T-004. Commands and gates are in [TESTING](TESTING.md).
 
 <a id="arch-proposed"></a>
 

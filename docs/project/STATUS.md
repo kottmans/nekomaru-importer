@@ -12,6 +12,11 @@
   disabled.
 - `main` started at `ba70f248`, upstream tag `v0.14.1` ([DEC-002](DECISIONS.md#dec-002)).
 
+## In progress
+
+- [T-004](TASKS.md#t-004) — CI replaced: lint, tests and an unsigned build, no signing; in
+  review. Actions stay disabled until the change is pushed.
+
 ## Completed
 
 - [T-001](COMPLETED_TASKS.md#t-001) — documentation convention adopted and fork baseline

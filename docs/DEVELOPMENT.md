@@ -14,7 +14,7 @@ repeats the commands for convenience.
 
 ## Prerequisites
 
-- **Node.js** 24 or later (upstream CI uses 26) and **pnpm** 12. Without root:
+- **Node.js** 24 or later (CI uses 24) and **pnpm** 12. Without root:
   `npm install -g --prefix ~/.local pnpm@12`, with `~/.local/bin` on `PATH`.
 - **Firefox** for loading the extension; **git**.
 

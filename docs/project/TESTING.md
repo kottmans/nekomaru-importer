@@ -157,9 +157,9 @@ named explicitly.
 
 ## 9. Known gaps
 
-- At the baseline there are no meaningful tests: a placeholder that passes, and a
-  component test that imports a missing `Logo.vue` and fails, so `CI=true pnpm test` exits
-  non-zero (1 file failed, 1 test passed).
+- There are no meaningful tests yet: only upstream's placeholder, which passes. At the
+  baseline a component test also imported a missing `Logo.vue` and failed; T-004 removed
+  it, because it tested nothing that exists.
 - `web-ext lint` at the baseline: 0 errors, 12 warnings (9 unsafe `innerHTML`
   assignments, 2 icon sizes, 1 use of eval) and 1 notice: the manifest lacks the
   `data_collection_permissions` declaration Mozilla expects for new extensions, needed
@@ -167,4 +167,5 @@ named explicitly.
 - prettier flags upstream's `pnpm-lock.yaml` and `pnpm-workspace.yaml`; they are left as
   upstream has them.
 - No test exercises messaging, background operations or the API client.
-- No CI runs on the fork until T-004.
+- CI (`.github/workflows/ci.yaml`) runs lint, tests, the build and `web-ext lint`; the
+  browser checks in §5 remain manual.
