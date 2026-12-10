@@ -364,7 +364,8 @@ console output that can contain the instance configuration.
 
 **Outcome:** `src/logging.ts` describes commands by name and failures in one line built
 from individually read, checked fields: a request error by method, endpoint (origin and
-path only) and status or error code; a szurubooru error by name and description. The
+path only) and status or error code; a szurubooru error by name and description (by name
+only since the review round 1 corrections below). The
 background page's and the popup's logs of every received command, the background page's
 `console.error` of upload and update failures, the popup's log of a failed content check,
 and the dump of each new post's request body now use it. `getErrorMessage` always returns
@@ -385,6 +386,31 @@ review on 2026-12-09. The security-focused review TESTING asks for is part of th
 
 **Not verified:** the console of a running Firefox; the popup's message log is covered
 through the shared helper, not by mounting the popup.
+
+### Review round 1 corrections — 2026-12-10
+
+[T-006-F001](reviews/T-006.md#round-1): `describeError` copied an instance error's
+`description`, and other errors' `message`, into the console. Either text can echo
+request data. It now writes known identifiers only:
+- an error's name, or else its class, and only when it is an identifier;
+- for a request error, the method, the endpoint (origin and path) and the numeric status
+  or Axios error code (`describeRequest`).
+
+When `requestError` converts a request error into the instance's own error or an
+unanswered one, it keeps that request description in a non-enumerable property. So the
+log still says which request failed, for example
+`PostAlreadyUploadedError: POST https://…/api/posts failed: HTTP 409`. The popup still
+shows the instance's own text through `getErrorMessage`.
+
+**Tests:**
+- `src/tests/logging.spec.ts`: 4 new or rewritten cases put a synthetic marker in a
+  description, a title, a message, a name and an error code.
+- `src/tests/uploadPost.spec.ts`: one case puts a marker in the instance's error
+  description for a post creation, a pool, a reverse search and a post update, through
+  the background handler. It checks the marker reaches the popup's state and no console
+  line. It does not depend on the Axios configuration tests.
+
+**Mutation check:** all 5 fail against the previous formatter.
 
 ---
 

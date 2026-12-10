@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeCommand, describeError } from "~/logging";
+import { requestError } from "~/api/errors";
 import { getErrorMessage } from "~/utils";
 
 const TOKEN = "synthetic-token-marker";
@@ -40,14 +41,39 @@ describe("describeError", () => {
     expect(leaks(text)).toBe(false);
   });
 
-  it("uses a szurubooru error's name and description", () => {
-    expect(describeError({ name: "AuthError", title: "Not authorized", description: "Insufficient privileges." })).toBe(
-      "AuthError: Insufficient privileges.",
+  it("uses only a szurubooru error's name, never its title or description", () => {
+    const text = describeError({ name: "AuthError", title: `Title ${TOKEN}`, description: `Echoed ${TOKEN}` });
+
+    expect(text).toBe("AuthError");
+  });
+
+  it("never uses an error's message", () => {
+    expect(describeError(new TypeError(`Failed to fetch https://a.example/?k=${TOKEN}`))).toBe("TypeError");
+    expect(describeError(Object.assign(new Error(TOKEN), { name: "Error" }))).toBe("Error");
+    expect(describeError(axiosError({ message: `Request failed ${TOKEN}` }))).toBe(
+      "POST https://booru.example/api/posts failed: no response",
     );
   });
 
-  it("uses an error's message", () => {
-    expect(describeError(new TypeError("Failed to fetch"))).toBe("TypeError: Failed to fetch");
+  it("drops a name or code that is not an identifier", () => {
+    expect(describeError({ name: `Bad ${TOKEN}`, description: "x" })).toBe("Unknown error");
+    expect(describeError(`plain text ${TOKEN}`)).toBe("Unknown error");
+    expect(describeError(axiosError({ code: `E ${TOKEN}` }))).toBe(
+      "POST https://booru.example/api/posts failed: no response",
+    );
+  });
+
+  it("names the request an instance error answered, without the answer's text", () => {
+    const answer = { name: "PostAlreadyUploadedError", title: "Duplicate", description: `Echoed: ${TOKEN}` };
+    const error = requestError(axiosError({ response: { status: 409, data: answer } }), 30);
+
+    const text = describeError(error);
+
+    expect(text).toBe("PostAlreadyUploadedError: POST https://booru.example/api/posts failed: HTTP 409");
+    expect(leaks(text)).toBe(false);
+    // What the popup shows is still the instance's own message.
+    expect(getErrorMessage(error)).toBe(`Echoed: ${TOKEN}`);
+    expect(Object.keys(error as object)).toEqual(["name", "title", "description"]);
   });
 
   it("never throws, whatever it is given", () => {

@@ -697,6 +697,36 @@ describe("uploading a post with typed tags", () => {
     expect(leaked()).toBe(false);
   });
 
+  it("never writes an instance's error text to the console, but shows it in the popup", async () => {
+    const MARKER = "synthetic-description-marker";
+    const echo = (name: string) => ({ name, title: `Title ${MARKER}`, description: `Echoed ${MARKER}` });
+    instance.createPost.mockRejectedValueOnce(echo("ServerError"));
+    const failed = await upload(scrapedPost([]));
+    instance.getPools.mockRejectedValue(echo("PoolError"));
+    const pooled = await upload(scrapedPost([], [new PoolDetails(["some_pool"])]));
+    instance.reverseSearchToken.mockRejectedValue(echo("SearchError"));
+    const searched = await ext.listener?.(
+      new BrowserCommand("find_similar", new FindSimilarCommandData(scrapedPost([]), site)),
+    );
+    instance.updatePost.mockRejectedValue(echo("UpdateError"));
+    await ext.listener?.(
+      new BrowserCommand("update_post", new PostUpdateCommandData(7, { version: 1 } as never, site)),
+    );
+
+    expect(failed).toMatchObject({ state: "error", error: `Echoed ${MARKER}` });
+    expect(pooled.poolsError).toContain(MARKER);
+    expect(searched).toMatchObject({ similar: { state: "error", error: `Echoed ${MARKER}` } });
+    expect(consoleOutput).toEqual(
+      expect.arrayContaining([
+        "Couldn't upload post: ServerError",
+        "Couldn't add the post to a pool: PoolError",
+        "Couldn't reverse search: SearchError",
+        "Couldn't update post: UpdateError",
+      ]),
+    );
+    expect(consoleOutput.filter((line) => line.includes(MARKER))).toEqual([]);
+  });
+
   describe("against an instance that imports tags (T-008)", () => {
     const scraped = () => [...typed("artist", "some_artist"), new TagDetails(["solo"])];
 

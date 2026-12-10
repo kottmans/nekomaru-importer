@@ -125,7 +125,8 @@ settings with these defaults and no options UI, so that tests can shorten them.
 each pool is tried, and failures are shown as a warning under the confirmation.
 
 **Errors are shown as text.** Every popup status uses `getErrorMessage`, so an error object
-is shown by its description or message.
+is shown by its description or message. The console gets only the error's name and the
+request's method, endpoint and status (`describeError`, T-006), never that text.
 
 **What the user sees, per T-005 scenario:** closing the popup during an import, then
 reopening it, shows "Uploading…" while it runs and the confirmation or error when it ends;
