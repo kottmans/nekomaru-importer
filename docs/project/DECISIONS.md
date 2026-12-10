@@ -262,3 +262,45 @@ changes in under [DEC-004](#dec-004)'s sync procedure.
 - Amends DEC-004: fixes are not offered upstream.
 - Small, local diffs to upstream files still matter, because they keep upstream merges
   cheap.
+
+---
+
+<a id="dec-007"></a>
+
+## DEC-007 — Operation state in the background page, with deadlines
+
+**Status:** Accepted · **Date:** 2026-12-10 · **Source:** Implementer, under the
+maintainer's delegation of pending decisions ([T-010](COMPLETED_TASKS.md#t-010))
+
+### Context
+
+T-005 confirmed why the popup loses or never shows results: the outcome exists only as a
+broadcast to whatever popup is open and is matched by an ID that changes on every scrape;
+Find Similar runs inside the popup; requests have no deadline; a pool failure after
+creation fails the whole upload; and error objects are shown as `[object Object]`.
+
+### Decision
+
+Adopt the design in ARCHITECTURE [§3a](ARCHITECTURE.md#arch-feedback-design): an in-memory,
+bounded operation registry in the background page keyed by page and content URL; the popup
+reads it on opening and applies updates by key; Find Similar and content staging run in the
+background; every request has a deadline, and a post creation without an answer is an
+unknown outcome; steps after creation never fail the upload; errors are shown as text.
+
+### Rationale
+
+The background page outlives the popup, so it is the only place where an operation can
+finish and be found again without new storage. A key from the page and content URLs is the
+same on every scrape of a page, unlike the random ID. Keeping the registry in memory meets
+REQ-017 for the popup's lifetime without deciding Phase 4's persistent history now, and
+`storage.session` is not available in every supported Firefox (113 and later). Reporting
+an unanswered post creation as unknown, not failed, follows REQ-015: the post may exist.
+
+### Alternatives considered
+
+- **Keep results in the popup and persist them in `storage.local`.** Survives a restart,
+  but leaves Find Similar cancelled by closing the popup and needs cleanup rules that
+  belong to Phase 4's history.
+- **Only add timeouts.** Ends the endless spinners but loses every result when the popup
+  closes, the most common symptom.
+

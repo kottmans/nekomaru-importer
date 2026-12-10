@@ -1,7 +1,7 @@
 # Project Status — Nekomaru Importer
 
 **Current phase:** Phase 2 — Reliable feedback (IMPORT-001)
-**Overall state:** Phase 2: the missing feedback is reproduced (T-005); the fix's design is next
+**Overall state:** Phase 2: the missing feedback is reproduced (T-005) and its fix designed (T-010); the fix is next
 **Last updated:** 2026-12-10
 **Last verified against repository:** 2026-12-10 (`main`, local, after T-005)
 **Owner:** Planner; task owners update their own entries
@@ -38,6 +38,9 @@
   default category is named, under an option. Closed under the maintainer's delegation
   after four review rounds ([record](reviews/T-007.md)), with one accepted Medium limit:
   names containing a percent escape are left unchanged ([T-009](COMPLETED_TASKS.md#t-009)).
+- [T-010](COMPLETED_TASKS.md#t-010) — the feedback fix designed: operations kept in the
+  background page, found again by page and content URL, with deadlines
+  ([DEC-007](DECISIONS.md#dec-007)). Awaits the combined review, not pushed.
 - [T-005](COMPLETED_TASKS.md#t-005) — every IMPORT-001 hypothesis confirmed in headless
   Firefox against the development instance, plus unreadable staging errors; the
   reproduction harness `e2e/firefox/reproduce.mjs` is the fix's regression check. Awaits the
@@ -48,13 +51,13 @@
 
 ## Next
 
-1. [T-010](TASKS.md#t-010): design the feedback fix from T-005's results.
-2. The maintainer's combined review of T-005, T-006, T-008 and T-009, then a push.
+1. [T-011](TASKS.md#t-011): implement the feedback fix designed in T-010.
+2. The maintainer's combined review of T-005, T-006 and T-008 to T-010, then a push.
 
 ## Current risks
 
 - **The missing feedback is reproduced but not fixed.** Its causes are confirmed
-  (ARCHITECTURE §4); until T-010's fix, closing the popup during an operation loses its
+  (ARCHITECTURE §4); until T-011's fix, closing the popup during an operation loses its
   result, and a hung instance leaves the popup waiting indefinitely.
 - **API tokens reached the console** through logged commands and request errors. Fixed in
   T-006, pending the combined review and a push (`SECURITY.md`).

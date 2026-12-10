@@ -13,35 +13,30 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## Phase 2 — Reliable feedback (IMPORT-001)
 
-<a id="t-010"></a>
+<a id="t-011"></a>
 
-## T-010 — Design reliable feedback for imports and Find Similar
+## T-011 — Implement reliable feedback for imports and Find Similar
 
 **Status:** Ready
-**Owner:** Implementer; decided under the maintainer's delegation
+**Owner:** Implementer
 **Phase:** 2
-**Depends on:** T-005
-**Relevant context:** REQ-010 to REQ-018; ARCHITECTURE §3 and [§4](ARCHITECTURE.md#arch-hypotheses)
-**Risk:** Medium — changes how the popup and the background page share operation state
-
-### Scope
-
-Design the fix for every cause T-005 confirmed: results kept only in the popup and
-delivered only by broadcast (H1), requests without a timeout (H2), post-creation steps
-sharing the upload's error path (H3), Find Similar's silent return (H4), and error objects
-shown as `[object Object]`. Decide where operation state lives (for example the
-background page or extension storage), how a reopened popup finds the operations of the
-page it shows, which requests get which timeouts, and how an unknown outcome is shown
-(REQ-015). Record the decision in DECISIONS and the design in ARCHITECTURE.
+**Depends on:** T-010
+**Relevant context:** REQ-010 to REQ-018; ARCHITECTURE [§3a](ARCHITECTURE.md#arch-feedback-design);
+[DEC-007](DECISIONS.md#dec-007)
+**Risk:** Medium — moves Find Similar and staging into the background page
 
 ### Acceptance criteria
 
-- The design states, for each T-005 scenario, what the user sees after the fix.
-- It keeps notifications independent of the popup (REQ-016) and leaves upstream's
-  behavior unchanged where T-005 found it correct.
-- The implementation task it defines turns each `REPRODUCED` scenario of
-  `e2e/firefox/reproduce.mjs` into a passing check, and the expected-failure unit test in
-  `src/tests/uploadPost.spec.ts` into a normal one.
+- The design in ARCHITECTURE §3a is implemented: background operation registry keyed by
+  page and content URL, `get_operations` on opening, updates applied by key, Find Similar
+  and staging in the background with the `Referer` hook, deadlines with an unknown outcome
+  for post creation, pools that never fail the upload, errors shown as text.
+- `pnpm e2e:firefox` shows every scenario that was `REPRODUCED` in T-005 as fixed, with
+  the controls and checks still `ok`; the harness's expectations are updated to the
+  fixed behavior.
+- The expected-failure unit test for pools becomes a normal test, and unit tests cover the
+  registry, key matching, deadlines and the unknown outcome.
+- Lint, tests, the build and `web-ext lint` pass.
 
 ---
 

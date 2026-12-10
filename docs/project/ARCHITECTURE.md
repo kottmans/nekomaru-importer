@@ -75,6 +75,57 @@ Requests have no timeout. Desktop notifications after an import are off by defau
 (`sendUploadNotifications: false`) and are independent of Firefox's notification
 permission.
 
+<a id="arch-feedback-design"></a>
+
+## 3a. Reliable feedback (design, T-010)
+
+Decided in [DEC-007](DECISIONS.md#dec-007) to fix the causes in §4; implemented by
+[T-011](TASKS.md#t-011).
+
+**Operations live in the background page.** The background page keeps a registry of
+operations, one record per instance and post: the upload's state (as `PostUploadInfo`
+today), the Find Similar state and result, the staged content token, and the exact
+duplicate's post ID. A post is identified by a key made when it is scraped, from its page
+URL and its scraped content URL, so a popup that scrapes the same page again finds the same
+records; the random `ScrapedPostDetails.id` is no longer used for matching. The registry
+is in memory (Firefox keeps an MV2 background page loaded) and bounded: the 200 most
+recent records, each kept for 24 hours. A browser restart or add-on reload loses it;
+persistent history is Phase 4.
+
+**The popup reads, then listens.** On opening, after scraping, the popup asks the
+background for the records of its posts' keys (`get_operations`) and shows them; then it
+applies each `operation_updated` broadcast whose key it holds. Broadcast failures, such as
+no popup being open, are caught and ignored.
+
+**Find Similar and staging move to the background.** The popup sends `find_similar`; the
+background stages the content if needed and runs the reverse search, so closing the popup
+no longer cancels it. Staging by content needs the `Referer` header that the popup's
+`webRequest` hook adds today; the background registers the same hook for the URLs it
+fetches. A missing per-instance entry is created, never a silent return.
+
+**Every request has a deadline.** Instance requests time out: 30 seconds for reads, 120
+for the reverse search, 300 for staging and post creation (the instance may download a
+large file); the source-site fetch for content staging, 120. A timeout or network failure
+of post creation leaves the outcome unknown, because the instance may have created the
+post: the popup says so and suggests Find similar to check (REQ-015). Any other request
+that times out is an error that names the step and the deadline. The deadlines are stored
+settings with these defaults and no options UI, so that tests can shorten them.
+
+**Steps after creation never fail the upload.** Once the post exists, the upload is
+"uploaded". The category step already reports its own failure (T-007); pools do the same:
+each pool is tried, and failures are shown as a warning under the confirmation.
+
+**Errors are shown as text.** Every popup status uses `getErrorMessage`, so an error object
+is shown by its description or message.
+
+**What the user sees, per T-005 scenario:** closing the popup during an import, then
+reopening it, shows "Uploading…" while it runs and the confirmation or error when it ends;
+a duplicate shows its warning after reopening; Find Similar keeps running and its result is
+shown on reopening; a hung instance ends in an error or an unknown outcome at the deadline;
+a pool failure leaves "Uploaded post N" with a warning; Find Similar always sends its
+request or shows why not; a staging failure shows the instance's message. Notifications are
+unchanged and independent of the popup (REQ-016).
+
 <a id="arch-hypotheses"></a>
 
 ## 4. IMPORT-001 hypotheses and results
@@ -152,7 +203,7 @@ exist was removed in T-004. Commands and gates are in [TESTING](TESTING.md).
 
 ## 8. Proposed changes (not approved)
 
-IMPORT-001 is expected to move operation state out of the popup into persistent extension
-storage owned by the background page, with bounded request times and explicit outcomes.
-The design follows the reproduction (T-005) and is approved by the maintainer before
-implementation.
+IMPORT-001's design is now §3a, decided under the maintainer's delegation as
+[DEC-007](DECISIONS.md#dec-007) after the reproduction (T-005). It keeps operation state in
+the background page's memory rather than in persistent storage, which this section had
+expected: persistence across browser restarts is left to Phase 4's history.

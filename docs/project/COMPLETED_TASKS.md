@@ -537,3 +537,46 @@ browser console output (T-006), and T-008's tag import and source rules (recorde
 **Review:** part of the maintainer's combined review.
 
 ---
+
+<a id="t-010"></a>
+
+## T-010 — Design reliable feedback for imports and Find Similar
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer; decided under the maintainer's delegation
+**Phase:** 2
+**Depends on:** T-005
+**Relevant context:** REQ-010 to REQ-018; ARCHITECTURE §3 and [§4](ARCHITECTURE.md#arch-hypotheses)
+**Risk:** Medium — changes how the popup and the background page share operation state
+
+### Scope
+
+Design the fix for every cause T-005 confirmed: results kept only in the popup and
+delivered only by broadcast (H1), requests without a timeout (H2), post-creation steps
+sharing the upload's error path (H3), Find Similar's silent return (H4), and error objects
+shown as `[object Object]`. Decide where operation state lives (for example the
+background page or extension storage), how a reopened popup finds the operations of the
+page it shows, which requests get which timeouts, and how an unknown outcome is shown
+(REQ-015). Record the decision in DECISIONS and the design in ARCHITECTURE.
+
+### Acceptance criteria
+
+- The design states, for each T-005 scenario, what the user sees after the fix.
+- It keeps notifications independent of the popup (REQ-016) and leaves upstream's
+  behavior unchanged where T-005 found it correct.
+- The implementation task it defines turns each `REPRODUCED` scenario of
+  `e2e/firefox/reproduce.mjs` into a passing check, and the expected-failure unit test in
+  `src/tests/uploadPost.spec.ts` into a normal one.
+
+### Closure — 2026-12-10
+
+The design is ARCHITECTURE [§3a](ARCHITECTURE.md#arch-feedback-design), decided as
+[DEC-007](DECISIONS.md#dec-007) under the maintainer's delegation. It states what the user
+sees for each T-005 scenario, keeps notifications independent, and defines
+[T-011](TASKS.md#t-011), whose criteria require every reproduced scenario of the Firefox
+harness and the expected-failure unit test to pass after the fix.
+
+**Review:** part of the maintainer's combined review.
+
+---
