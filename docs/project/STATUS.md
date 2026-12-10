@@ -16,7 +16,9 @@
 ## In progress
 
 - [T-007](TASKS.md#t-007) — new tags get their source category whatever the default
-  category is named, under an option; in review. Offered upstream once reviewed.
+  category is named, under an option. The first review found three defects in the
+  post-upload step ([record](reviews/T-007.md)); they are corrected and awaiting
+  re-review. Offered upstream once reviewed.
 
 ## Completed
 

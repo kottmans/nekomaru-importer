@@ -109,6 +109,17 @@ which the maintainer agreed to on 2026-12-10 once it has been reviewed.
 - Automated tests cover a default category named `default` and one with another name.
 - An option, on by default, enables or disables carrying tag types over; with it off, no
   tag's category is changed.
+- A tag moved out of the default category after the post was created keeps its
+  category, and each write carries the freshly fetched tag's version
+  ([T-007-F001](reviews/T-007.md#t-007-f001)).
+- Every planned tag is updated however many there are, with each lookup within the
+  server's page limit; progress counts the planned tags checked and the tags actually
+  changed ([T-007-F002](reviews/T-007.md#t-007-f002)).
+- A failure while setting categories is reported as that step's failure: the post stays
+  reported as uploaded and pool updates still run
+  ([T-007-F003](reviews/T-007.md#t-007-f003)).
+- Tests through the background message handler cover these three cases and a failed
+  post creation.
 
 ---
 
