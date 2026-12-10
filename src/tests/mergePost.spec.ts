@@ -153,6 +153,7 @@ describe("merging into an existing post (T-008, SEC-001)", () => {
       contentToken: "search-token",
       fetchedUrls: [MEDIA, final],
       updatedAt: 1,
+      revision: 1,
     });
 
     const request = await merge(wrapper);

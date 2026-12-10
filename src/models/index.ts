@@ -56,6 +56,8 @@ export class InstanceSpecificData {
   uploadState?: PostUploadInfo;
   /** Find Similar's state, as the background page reports it (T-011). */
   similarState?: "searching" | "done" | "error";
+  /** The revision of the last operation record applied (see ~/operations). */
+  revision?: number;
 }
 
 type MappedInstanceSpecificData = {

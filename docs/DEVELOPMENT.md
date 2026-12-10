@@ -103,7 +103,8 @@ What it does, so that nothing it touches is a surprise:
 - The popup page opens in a background tab beside a local test page, so its scrape finds
   that page as it does from the toolbar.
 - The add-on talks to the instance through a loopback proxy that can delay, hang or fail
-  chosen requests; test pages and images come from a loopback server.
+  chosen requests; test pages and images come from a loopback server, which logs each
+  image request's method and Referer and can leave HEAD requests unanswered.
 - At the end it deletes, with the administrator account, only the posts made from the
   images it generated (matched by checksum) and the tags it named.
 

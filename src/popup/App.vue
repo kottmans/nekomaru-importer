@@ -7,6 +7,7 @@ import { Runtime, WebRequest } from "webextension-polyfill";
 import { cfg, useMergeStore, usePopupStore } from "~/stores";
 import { refreshTagCategoryColorMap } from "~/dynamicStyle";
 import { describeCommand } from "~/logging";
+import { isMarked } from "~/referrer";
 
 const pop = usePopupStore();
 const merge = useMergeStore();
@@ -54,20 +55,18 @@ onMounted(() => {
   // Firefox users should be fine.
   browser.webRequest.onBeforeSendHeaders.addListener(
     (details: WebRequest.OnBeforeSendHeadersDetailsType): WebRequest.BlockingResponse => {
-      let requestHeaders = details.requestHeaders ?? [];
+      // The background page sets the Referer of its own fetches (see ~/referrer). Returning
+      // headers for those, or for any request left unchanged, could undo its change.
+      if (isMarked(details)) return {};
 
       // Find which ScrapedPost this belongs to, if any.
       const post = pop.getPostForContentUrl(details.url);
-      if (post != undefined && post.referrer) {
-        console.log(`Setting referrer to '${post.referrer}' for request to '${post.contentUrl}'.`);
-        // TODO: If the headers already have a 'Referer' header this will _not_ override that.
-        // As far as I am aware the 'img' tag doesn't set this header, so it shouldn't be a problem.
-        requestHeaders.push({ name: "Referer", value: post.referrer });
-      }
+      if (post == undefined || !post.referrer) return {};
 
-      return {
-        requestHeaders,
-      };
+      console.log(`Setting referrer to '${post.referrer}' for request to '${post.contentUrl}'.`);
+      // TODO: If the headers already have a 'Referer' header this will _not_ override that.
+      // As far as I am aware the 'img' tag doesn't set this header, so it shouldn't be a problem.
+      return { requestHeaders: [...(details.requestHeaders ?? []), { name: "Referer", value: post.referrer }] };
     },
     { urls: ["<all_urls>"] },
     extraInfoSpec,

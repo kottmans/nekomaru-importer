@@ -68,16 +68,18 @@ pinned in `package.json`.
 if needed (in "url" mode by asking the instance to download it, `POST /uploads` with
 `contentUrl`; in "content" mode by fetching and sending the bytes), calls
 `POST /posts/reverse-search` with the token, and keeps the result in the registry, so that
-it survives the popup closing. A finished search is not repeated.
+it survives the popup closing. A finished search is not repeated, unless an upload's
+outcome has become unknown since.
 
 **Merge.** When a post is already on the instance, the popup's merge editor updates it.
 Its automatically appended sources pass the same filter, again at merge time by every URL
 fetched by then; sources already on the post or typed by the user are kept (T-008).
 
 **Deadlines.** Instance requests time out after 30 seconds, the reverse search after 120,
-staging and post creation after 300, the source-site fetch after 120 (stored settings
-without an options UI). A post creation without an answer is reported as an unknown
-outcome. Desktop notifications after an import are off by default
+staging and post creation after 300, the source-site fetch and the popup's HEAD request
+for the content's details after 120 (stored settings without an options UI). A post
+creation without an answer, or answered by a gateway's 502, 503 or 504, is reported as an
+unknown outcome. Desktop notifications after an import are off by default
 (`sendUploadNotifications: false`) and are independent of Firefox's notification
 permission.
 
@@ -104,19 +106,28 @@ persistent history is Phase 4.
 **The popup reads, then listens.** On opening, after scraping, the popup asks the
 background for the records of its posts' keys (`get_operations`) and shows them; then it
 applies each `operation_updated` broadcast whose key it holds. Broadcast failures, such as
-no popup being open, are caught and ignored.
+no popup being open, are caught and ignored. Each record carries a revision that increases
+with every change, also within one millisecond. The popup ignores a record older than the
+one it last applied for that post and instance, because a reply to `get_operations` or
+`find_similar` can arrive after a newer broadcast.
 
 **Find Similar and staging move to the background.** The popup sends `find_similar`; the
 background stages the content if needed and runs the reverse search, so closing the popup
-no longer cancels it. Staging by content needs the `Referer` header that the popup's
-`webRequest` hook adds today; the background registers the same hook for the URLs it
-fetches. A missing per-instance entry is created, never a silent return.
+no longer cancels it. Staging by content needs the post's `Referer`. The background's
+fetch carries a marker header with a random ID, and its `webRequest` hook swaps that
+header for the `Referer` registered under the ID. A request without the marker, such as a
+tab's, is never changed, and overlapping fetches of the same URL keep their own. The
+popup's own hook leaves marked requests alone. A missing per-instance entry is created,
+never a silent return.
 
 **Every request has a deadline.** Instance requests time out: 30 seconds for reads, 120
 for the reverse search, 300 for staging and post creation (the instance may download a
-large file); the source-site fetch for content staging, 120. A timeout or network failure
-of post creation leaves the outcome unknown, because the instance may have created the
-post: the popup says so and suggests Find similar to check (REQ-015). Any other request
+large file); the source-site fetch for content staging and the popup's HEAD request for
+the content's details, 120. A timeout or network failure of post creation leaves the
+outcome unknown, because the instance may have created the post. So does a 502, 503 or 504,
+which only a gateway in front of the instance sends. The popup says so and suggests Find
+similar to check (REQ-015). Find similar then searches again, even after an earlier search
+found nothing. Any other request
 that times out is an error that names the step and the deadline. The deadlines are stored
 settings with these defaults and no options UI, so that tests can shorten them.
 

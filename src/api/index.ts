@@ -170,17 +170,19 @@ export default class SzurubooruApi {
     return (await this.apiPost("posts/reverse-search", obj, {}, "search")).data;
   }
 
+  /** `fetchHeaders` go with the browser's fetch of the content, in "content" mode only. */
   async uploadTempFile(
     contentUrl: string,
     uploadMode: UploadMode,
     onFetch?: (finalUrl: string, redirected: boolean) => void,
+    fetchHeaders?: Record<string, string>,
   ): Promise<TemporaryFileUploadResult> {
     // For some sources we need to download the image to the client and then upload it to szurubooru.
     // We can't just pass the contentUrl because that would trigger the bot/hotlink protection.
 
     if (uploadMode == "content") {
       console.log("Upload from content");
-      return this.uploadTempFileFromContent(contentUrl, onFetch);
+      return this.uploadTempFileFromContent(contentUrl, onFetch, fetchHeaders);
     } else {
       console.log("Upload from URL");
       return this.uploadTempFileFromUrl(contentUrl);
@@ -195,10 +197,14 @@ export default class SzurubooruApi {
   async uploadTempFileFromContent(
     contentUrl: string,
     onFetch?: (finalUrl: string, redirected: boolean) => void,
+    fetchHeaders?: Record<string, string>,
   ): Promise<TemporaryFileUploadResult> {
     let content: Blob;
     try {
-      const response = await fetch(contentUrl, { signal: AbortSignal.timeout(this.timeouts.fetch * 1000) });
+      const response = await fetch(contentUrl, {
+        signal: AbortSignal.timeout(this.timeouts.fetch * 1000),
+        headers: fetchHeaders,
+      });
       onFetch?.(response.url, response.redirected);
       content = await response.blob();
     } catch (ex) {

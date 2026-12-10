@@ -154,7 +154,12 @@ class FakeInstance {
   updatePost = vi.fn(async () => ({}));
   reverseSearchToken = vi.fn(async (_token: string): Promise<any> => ({ exactPost: undefined, similarPosts: [] }));
   uploadTempFile = vi.fn(
-    async (_url: string, _mode: unknown, onFetch?: (finalUrl: string, redirected: boolean) => void) => {
+    async (
+      _url: string,
+      _mode: unknown,
+      onFetch?: (finalUrl: string, redirected: boolean) => void,
+      _fetchHeaders?: Record<string, string>,
+    ) => {
       onFetch?.(_url, false);
       return { token: "restaged-token" };
     },
@@ -991,6 +996,14 @@ describe("operations kept in the background page (T-011)", () => {
       "cannot be reached",
       { name: "NetworkError", title: "No connection", description: "The instance could not be reached." },
     ],
+    [
+      "gets a gateway's answer instead of the instance's",
+      {
+        name: "GatewayError",
+        title: "No answer",
+        description: "The instance didn't answer: a gateway in front of it returned HTTP 504.",
+      },
+    ],
   ] as const) {
     it(`reports an unknown outcome when post creation ${label}`, async () => {
       instance.createPost.mockRejectedValue(error);
@@ -1019,22 +1032,83 @@ describe("operations kept in the background page (T-011)", () => {
     expect((await operations(post))[0].exactPostId).toBe(12);
   });
 
-  it("stages content here, sending the post's referrer only with that fetch", async () => {
-    const post = Object.assign(scrapedPost([]), { uploadMode: "content", referrer: "https://source.example/post/1" });
-    let headersDuringFetch: unknown;
-    instance.uploadTempFile.mockImplementationOnce(async (url, _mode, onFetch) => {
-      headersDuringFetch = ext.headersHook?.({ url, requestHeaders: [] });
-      onFetch?.(url, false);
-      return { token: "staged-here" };
+  describe("the Referer of content fetched here", () => {
+    const MARKER = "X-Nekomaru-Referrer-Request";
+    const markerOf = (headers?: Record<string, string>) => headers?.[MARKER];
+    const hook = (url: string, headers: { name: string; value: string }[]) =>
+      ext.headersHook?.({ url, tabId: -1, requestHeaders: headers });
+    const contentPost = (referrer: string) =>
+      Object.assign(scrapedPost([]), { uploadMode: "content", referrer }) as ScrapedPostDetails;
+
+    it("goes only with the fetch that carries its marker, which is removed", async () => {
+      const post = contentPost("https://source.example/post/1");
+      let duringFetch: unknown, tabDuringFetch: unknown, marker: string | undefined;
+      instance.uploadTempFile.mockImplementationOnce(async (url, _mode, onFetch, headers?: Record<string, string>) => {
+        marker = markerOf(headers);
+        duringFetch = hook(url, [
+          { name: "Accept", value: "*/*" },
+          { name: MARKER, value: marker ?? "" },
+        ]);
+        // The same URL requested by a tab while the fetch runs.
+        tabDuringFetch = hook(url, [{ name: "Accept", value: "*/*" }]);
+        onFetch?.(url, false);
+        return { token: "staged-here" };
+      });
+
+      await upload(post);
+
+      expect(marker).toMatch(/^[0-9a-f-]{36}$/);
+      expect(duringFetch).toEqual({
+        requestHeaders: [
+          { name: "Accept", value: "*/*" },
+          { name: "Referer", value: "https://source.example/post/1" },
+        ],
+      });
+      expect(tabDuringFetch).toEqual({});
+      // Once the fetch has ended its marker no longer gives a Referer.
+      expect(hook(post.contentUrl, [{ name: MARKER, value: marker! }])).toEqual({ requestHeaders: [] });
+      expect(instance.createPost.mock.calls[0][1]).toBe("staged-here");
     });
 
-    await upload(post);
+    it("stays each fetch's own when fetches of the same URL overlap", async () => {
+      const first = contentPost("https://source.example/post/1");
+      const second = contentPost("https://source.example/post/2");
+      const markers: string[] = [];
+      let release: () => void = () => undefined;
+      let firstStarted: () => void = () => undefined;
+      const started = new Promise<void>((resolve) => (firstStarted = resolve));
+      instance.uploadTempFile.mockImplementation(async (url, _mode, onFetch, headers?: Record<string, string>) => {
+        markers.push(markerOf(headers)!);
+        if (markers.length == 1) {
+          // The first fetch ends only when released; the second at once.
+          firstStarted();
+          await new Promise<void>((r) => (release = r));
+        }
+        onFetch?.(url, false);
+        return { token: `token-${markers.length}` };
+      });
+      const referrerOf = (marker: string) =>
+        (hook(first.contentUrl, [{ name: MARKER, value: marker }]) as { requestHeaders: { value: string }[] })
+          .requestHeaders[0]?.value;
 
-    expect(headersDuringFetch).toEqual({
-      requestHeaders: [{ name: "Referer", value: "https://source.example/post/1" }],
+      const firstUpload = upload(first);
+      await started;
+      await upload(second);
+
+      // The second fetch has ended; the first, still running, keeps its own Referer.
+      expect(markers[0]).not.toBe(markers[1]);
+      expect(referrerOf(markers[0])).toBe("https://source.example/post/1");
+      expect(referrerOf(markers[1])).toBeUndefined();
+      release();
+      await firstUpload;
+      expect(referrerOf(markers[0])).toBeUndefined();
     });
-    expect(ext.headersHook?.({ url: post.contentUrl, requestHeaders: [] })).toEqual({});
-    expect(instance.createPost.mock.calls[0][1]).toBe("staged-here");
+
+    it("is not asked for when the post has no referrer", async () => {
+      await upload(Object.assign(scrapedPost([]), { uploadMode: "content" }));
+
+      expect(instance.uploadTempFile.mock.calls[0][3]).toBeUndefined();
+    });
   });
 
   describe("Find Similar", () => {
@@ -1088,6 +1162,23 @@ describe("operations kept in the background page (T-011)", () => {
 
       expect(await findSimilar(post)).toMatchObject({ similar: { state: "error", error: "No answer in time." } });
       expect(await findSimilar(post)).toMatchObject({ similar: { state: "done" } });
+    });
+
+    it("searches again after an upload whose outcome is unknown", async () => {
+      const post = scrapedPost([]);
+      await findSimilar(post);
+      instance.createPost.mockRejectedValue({
+        name: "GatewayError",
+        title: "No answer",
+        description: "The instance didn't answer: a gateway in front of it returned HTTP 502.",
+      });
+      expect(await upload(post)).toMatchObject({ state: "unknown" });
+      instance.reverseSearchToken.mockResolvedValue({ exactPost: { id: 9 }, similarPosts: [] });
+
+      const record = await findSimilar(post);
+
+      expect(instance.reverseSearchToken).toHaveBeenCalledTimes(2);
+      expect(record).toMatchObject({ exactPostId: 9, similar: { state: "done" } });
     });
 
     it("lets a later upload use its staged file and filter what staging fetched", async () => {

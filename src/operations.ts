@@ -25,6 +25,11 @@ export interface OperationRecord {
   /** The post this file already is on the instance. */
   exactPostId?: number;
   updatedAt: number;
+  /**
+   * Increases with every change to any record, also within one millisecond; the popup
+   * ignores a record older than the one it last applied (see applyRecord).
+   */
+  revision: number;
 }
 
 /** A post's key: its page URL, its content URL as scraped, and its name in the popup. */
@@ -34,6 +39,7 @@ export function postKeyOf(pageUrl: string, contentUrl: string, name: string): st
 
 export class OperationRegistry {
   private readonly records = new Map<string, OperationRecord>();
+  private lastRevision = 0;
 
   constructor(
     private readonly limit = 200,
@@ -49,9 +55,11 @@ export class OperationRegistry {
   /** Change a record, creating it if needed; the most recently changed records are kept. */
   update(instanceId: string, postKey: string, change: (record: OperationRecord) => void): OperationRecord {
     const key = id(instanceId, postKey);
-    const record = this.records.get(key) ?? { instanceId, postKey, updatedAt: 0 };
+    const record = this.records.get(key) ?? { instanceId, postKey, updatedAt: 0, revision: 0 };
     change(record);
     record.updatedAt = this.now();
+    // Counted on from the clock in microseconds, so that it also increases across a restart.
+    record.revision = this.lastRevision = Math.max(this.lastRevision + 1, record.updatedAt * 1000);
     this.records.delete(key);
     this.records.set(key, record);
     this.prune();
@@ -87,19 +95,25 @@ interface PostWithData extends FetchRecord {
 }
 
 /**
- * Show a record on the popup's posts that have its key. A staged token comes with every URL
- * fetched for it, so that a merge using the token can filter its sources (see ~/attribution).
+ * Show a record on the popup's posts that have its key. A record older than the one last
+ * applied is ignored: a reply to `get_operations` or `find_similar` can arrive after a newer
+ * `operation_updated` broadcast. A staged token comes with every URL fetched for it, so that
+ * a merge using the token can filter its sources (see ~/attribution).
  */
 export function applyRecord(posts: readonly PostWithData[], record: OperationRecord): void {
   for (const post of posts) {
     if (!post.key || post.key != record.postKey) continue;
     const data = (post.instanceSpecificData[record.instanceId] ??= {});
+    if (data.revision !== undefined && record.revision < data.revision) continue;
+    data.revision = record.revision;
     if (record.upload) data.uploadState = record.upload;
     for (const url of record.fetchedUrls ?? []) recordFetch(post, url);
     if (record.fetchChainIncomplete) post.fetchChainIncomplete = true;
     if (record.contentToken) data.contentToken = record.contentToken;
     if (record.similar) {
       data.similarState = record.similar.state;
+      // A new search replaces the previous result.
+      if (record.similar.state == "searching") data.reverseSearchResult = undefined;
       if (record.similar.state == "done" && record.similar.result) {
         data.reverseSearchResult = record.similar.result;
         data.genericError = undefined;

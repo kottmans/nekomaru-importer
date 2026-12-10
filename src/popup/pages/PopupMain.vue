@@ -15,11 +15,13 @@ import {
   PoolDetails,
   FindSimilarCommandData,
   GetOperationsCommandData,
+  defaultTimeouts,
 } from "~/models";
 import { isMobile } from "~/env";
 import { DeepReadonly } from "vue";
 import { cfg, usePopupStore } from "~/stores";
 import SzurubooruApi from "~/api";
+import { headWithDeadline } from "~/api/source";
 import { describeCategoryProgress } from "~/tagCategories";
 import { describeError } from "~/logging";
 import { describeTagImport } from "~/tagImport";
@@ -305,11 +307,14 @@ async function findSimilar(post: ScrapedPostDetails | undefined) {
   if (!post || !selectedSite.value || !cfg.value.selectedSiteId) return;
   const instanceSpecificData = (post.instanceSpecificData[cfg.value.selectedSiteId] ??= {});
 
-  // Don't search again while a search runs or after it found its result.
-  if (instanceSpecificData.reverseSearchResult || instanceSpecificData.similarState == "searching") return;
+  // Don't search again while a search runs, or after it found its result unless an upload's
+  // outcome is unknown: the post may have been created since that search (REQ-015).
+  if (instanceSpecificData.similarState == "searching") return;
+  if (instanceSpecificData.reverseSearchResult && instanceSpecificData.uploadState?.state != "unknown") return;
 
   instanceSpecificData.similarState = "searching";
   instanceSpecificData.genericError = undefined;
+  instanceSpecificData.reverseSearchResult = undefined;
   try {
     // Runs in the background page, so that closing the popup does not cancel it.
     const record: OperationRecord | undefined = await browser.runtime.sendMessage(
@@ -356,8 +361,9 @@ async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: st
   // If you want access to the cookies/session/etc then you need to execute this code inside the content script.
   try {
     // This request follows redirects. Its URLs are kept so that none of them is sent as
-    // the post's source (see ~/attribution).
-    const res = await fetch(contentUrl, { method: "HEAD" });
+    // the post's source (see ~/attribution). It has the source fetch's deadline, so that a
+    // slow source site cannot hold up the popup (T-011).
+    const res = await headWithDeadline(contentUrl, cfg.value.timeouts?.fetch ?? defaultTimeouts.fetch);
     recordFetch(post, contentUrl, res.url, res.redirected);
     const size = res.headers.get("Content-Length");
     const type = res.headers.get("Content-Type");
@@ -527,14 +533,19 @@ useDark();
         <span>{{ tagImportStatus }}</span>
       </div>
 
-      <div v-if="instanceSpecificData?.similarState == 'searching' && instanceSpecificData?.uploadState == undefined">
+      <div
+        v-if="
+          instanceSpecificData?.similarState == 'searching' &&
+          (instanceSpecificData?.uploadState == undefined || instanceSpecificData.uploadState.state == 'unknown')
+        "
+      >
         <span>Searching for similar posts...</span>
       </div>
 
       <div
         v-if="
           instanceSpecificData?.reverseSearchResult?.similarPosts.length == 0 &&
-          instanceSpecificData.uploadState == undefined
+          (instanceSpecificData.uploadState == undefined || instanceSpecificData.uploadState.state == 'unknown')
         "
       >
         <span>No similar posts found</span>

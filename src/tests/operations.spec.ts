@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyRecord, OperationRegistry, postKeyOf, type OperationRecord } from "~/operations";
 import { isUnanswered, requestError } from "~/api/errors";
+import { snapshot } from "~/operations";
 import type { InstanceSpecificData } from "~/models";
 
 describe("the operation registry", () => {
@@ -35,6 +36,18 @@ describe("the operation registry", () => {
     expect(registry.get("site", "new")).toBeDefined();
   });
 
+  it("gives every change a higher revision, also within one millisecond", () => {
+    const registry = new OperationRegistry(10, 1000, () => 5);
+    const revisions = [
+      registry.update("site", "a", () => undefined).revision,
+      registry.update("site", "b", () => undefined).revision,
+      registry.update("site", "a", () => undefined).revision,
+    ];
+
+    expect(revisions[1]).toBeGreaterThan(revisions[0]);
+    expect(revisions[2]).toBeGreaterThan(revisions[1]);
+  });
+
   it("gives the same key on every scrape of a post, and different keys to its entries", () => {
     expect(postKeyOf("https://page/1", "https://cdn/1.png", "[fallback] Upload as URL")).toBe(
       postKeyOf("https://page/1", "https://cdn/1.png", "[fallback] Upload as URL"),
@@ -47,10 +60,13 @@ describe("the operation registry", () => {
 
 describe("showing a record in the popup", () => {
   const post = (key: string) => ({ key, instanceSpecificData: {} as { [id: string]: InstanceSpecificData } });
+  let revision = 0;
+  /** A record newer than every earlier one, as the registry gives them out. */
   const record = (fields: Partial<OperationRecord>): OperationRecord => ({
     instanceId: "site",
     postKey: "k",
     updatedAt: 1,
+    revision: ++revision,
     ...fields,
   });
 
@@ -91,6 +107,42 @@ describe("showing a record in the popup", () => {
     expect(p).toMatchObject({ fetchChainIncomplete: true });
   });
 
+  it("never lets an earlier reply replace a later broadcast", () => {
+    const registry = new OperationRegistry(10, 1000, () => 5);
+    const searching = snapshot(registry.update("site", "k", (r) => (r.similar = { state: "searching" })));
+    const uploading = snapshot(registry.update("site", "k", (r) => (r.upload = { state: "uploading" })));
+    const result = { similarPosts: [] };
+    const done = snapshot(
+      registry.update("site", "k", (r) => {
+        r.similar = { state: "done", result };
+        r.upload = { state: "uploaded", instancePostId: 6 };
+      }),
+    );
+    const p = post("k");
+
+    // The broadcast of the last change arrives before replies holding earlier states.
+    applyRecord([p], done);
+    applyRecord([p], uploading);
+    applyRecord([p], searching);
+
+    expect(p.instanceSpecificData.site).toMatchObject({
+      similarState: "done",
+      reverseSearchResult: result,
+      uploadState: { state: "uploaded", instancePostId: 6 },
+    });
+    // The same record again still applies.
+    applyRecord([p], done);
+    expect(p.instanceSpecificData.site.similarState).toBe("done");
+  });
+
+  it("drops the previous search result when a new search starts", () => {
+    const p = post("k");
+    applyRecord([p], record({ similar: { state: "done", result: { similarPosts: [] } } }));
+    applyRecord([p], record({ similar: { state: "searching" } }));
+
+    expect(p.instanceSpecificData.site.reverseSearchResult).toBeUndefined();
+  });
+
   it("shows an exact duplicate found by an upload", () => {
     const p = post("k");
     applyRecord([p], record({ exactPostId: 9 }));
@@ -126,6 +178,28 @@ describe("requests without an answer", () => {
     expect(requestError(new TypeError("NetworkError when attempting to fetch resource."), 30)).toMatchObject({
       description: "The instance could not be reached.",
     });
+  });
+
+  for (const status of [502, 503, 504]) {
+    it(`reports a gateway's HTTP ${status} as no answer, whatever its body`, () => {
+      const answer = { name: "InjectedError", title: "", description: "From the gateway." };
+      for (const data of ["<html>Bad gateway</html>", answer]) {
+        const error = requestError({ response: { status, data }, request: {} }, 300);
+        expect(error).toEqual({
+          name: "GatewayError",
+          title: "No answer",
+          description: `The instance didn't answer: a gateway in front of it returned HTTP ${status}.`,
+        });
+        expect(isUnanswered(error)).toBe(true);
+      }
+    });
+  }
+
+  it("still passes on the instance's own HTTP 500", () => {
+    const answer = { name: "ServerError", title: "", description: "Broken." };
+    const error = requestError({ response: { status: 500, data: answer }, request: {} }, 300);
+    expect(error).toBe(answer);
+    expect(isUnanswered(error)).toBe(false);
   });
 
   it("leaves any other failure as it is", () => {

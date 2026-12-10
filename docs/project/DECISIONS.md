@@ -303,4 +303,3 @@ an unanswered post creation as unknown, not failed, follows REQ-015: the post ma
   belong to Phase 4's history.
 - **Only add timeouts.** Ends the endless spinners but loses every result when the popup
   closes, the most common symptom.
-

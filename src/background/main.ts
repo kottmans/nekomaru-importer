@@ -2,6 +2,7 @@ import { encodeTagName, getErrorMessage, getUrl } from "~/utils";
 import { describeCommand, describeError } from "~/logging";
 import { importCapability, readReport, tagTypesOf } from "~/tagImport";
 import { recordFetch, sourceToSend } from "~/attribution";
+import { REFERRER_MARKER, markedHeaders } from "~/referrer";
 import {
   BrowserCommand,
   PostUploadCommandData,
@@ -47,16 +48,13 @@ function publish(instanceId: string, postKey: string, change: (record: Operation
   return record;
 }
 
-/** Referrers to send with content fetches made here, as the popup's hook does for its own. */
+/** Referrers of content fetches made here, by the ID in each fetch's marker (~/referrer). */
 const referrers = new Map<string, string>();
 const extraInfoSpec: WebRequest.OnBeforeSendHeadersOptions[] = ["requestHeaders", "blocking"];
 if (isChrome) extraInfoSpec.push("extraHeaders");
 browser.webRequest?.onBeforeSendHeaders.addListener(
-  (details: WebRequest.OnBeforeSendHeadersDetailsType): WebRequest.BlockingResponse => {
-    const referrer = referrers.get(details.url);
-    if (!referrer) return {};
-    return { requestHeaders: [...(details.requestHeaders ?? []), { name: "Referer", value: referrer }] };
-  },
+  (details: WebRequest.OnBeforeSendHeadersDetailsType): WebRequest.BlockingResponse =>
+    markedHeaders(details, referrers),
   { urls: ["<all_urls>"] },
   extraInfoSpec,
 );
@@ -90,13 +88,20 @@ function keptFile(instanceId: string, postKey: string): StagedFile | undefined {
 async function stagedFile(szuru: SzurubooruApi, post: ScrapedPostDetails, instanceId: string, again = false) {
   const kept = keptFile(instanceId, post.key);
   if (kept && !again) return kept;
-  if (post.referrer) referrers.set(post.contentUrl, post.referrer);
+  // This fetch alone gets the post's Referer, through its own marker (see ~/referrer).
+  const marker = post.referrer && browser.webRequest ? crypto.randomUUID() : undefined;
+  if (marker) referrers.set(marker, post.referrer!);
   const fetched: { urls: string[]; incomplete: boolean } = { urls: [post.contentUrl], incomplete: false };
   try {
-    const result = await szuru.uploadTempFile(post.contentUrl, post.uploadMode, (finalUrl, redirected) => {
-      fetched.urls.push(finalUrl);
-      fetched.incomplete ||= redirected;
-    });
+    const result = await szuru.uploadTempFile(
+      post.contentUrl,
+      post.uploadMode,
+      (finalUrl, redirected) => {
+        fetched.urls.push(finalUrl);
+        fetched.incomplete ||= redirected;
+      },
+      marker ? { [REFERRER_MARKER]: marker } : undefined,
+    );
     const record = publish(instanceId, post.key, (r) => {
       r.contentToken = result.token;
       r.fetchedUrls = [...new Set([...(r.fetchedUrls ?? []), ...fetched.urls])];
@@ -108,7 +113,7 @@ async function stagedFile(szuru: SzurubooruApi, post: ScrapedPostDetails, instan
       fetchChainIncomplete: !!record.fetchChainIncomplete,
     };
   } finally {
-    referrers.delete(post.contentUrl);
+    if (marker) referrers.delete(marker);
   }
 }
 
@@ -284,7 +289,13 @@ async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecor
   const instanceId = data.selectedSite.id;
   const post = data.post;
   const current = registry.get(instanceId, post.key);
-  if (current?.similar && current.similar.state != "error") return snapshot(current);
+  // A search runs once and a finished one is kept, unless it failed or an upload's outcome
+  // is unknown: the post may have been created since that search (REQ-015).
+  const searchAgain =
+    !current?.similar ||
+    current.similar.state == "error" ||
+    (current.similar.state == "done" && current.upload?.state == "unknown");
+  if (current && !searchAgain) return snapshot(current);
 
   publish(instanceId, post.key, (r) => {
     r.similar = { state: "searching" };

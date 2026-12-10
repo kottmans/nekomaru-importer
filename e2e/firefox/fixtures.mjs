@@ -37,11 +37,28 @@ function listen(server) {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
 }
 
-/** /page/<n>.html shows the image /img/<n>.png. Every image served is remembered. */
+/**
+ * /page/<n>.html shows the image /img/<n>.png. Every image served is remembered, and every
+ * image request is logged with its method, its Referer and whether it carried a header
+ * named X-Nekomaru-*. With `state.hangHead` set, HEAD requests for images get no answer.
+ */
 export async function startPageServer() {
   const served = new Set();
+  const state = { hangHead: false };
+  const requests = [];
+  const sockets = new Set();
   const server = http.createServer((req, res) => {
     const m = /^\/(page|img)\/(\d+)\.(html|png)$/.exec(req.url.split("?")[0]);
+    if (m?.[1] == "img") {
+      requests.push({
+        at: Date.now(),
+        method: req.method,
+        path: req.url,
+        referer: req.headers.referer,
+        marked: Object.keys(req.headers).some((h) => h.startsWith("x-nekomaru-")),
+      });
+      if (req.method == "HEAD" && state.hangHead) return; // never answers
+    }
     if (!m) {
       res.writeHead(404).end();
       return;
@@ -61,8 +78,21 @@ export async function startPageServer() {
     res.writeHead(200, { "Content-Type": type, "Content-Length": body.length });
     res.end(req.method == "HEAD" ? undefined : body);
   });
+  server.on("connection", (s) => {
+    sockets.add(s);
+    s.on("close", () => sockets.delete(s));
+  });
   const port = await listen(server);
-  return { origin: `http://127.0.0.1:${port}`, served, close: () => server.close() };
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    served,
+    state,
+    requestsSince: (t) => requests.filter((r) => r.at >= t),
+    close: () => {
+      for (const s of sockets) s.destroy();
+      server.close();
+    },
+  };
 }
 
 const HOP = new Set(["connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "host"]);

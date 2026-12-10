@@ -369,8 +369,83 @@ const scenarios = {
     const tab = await openPopup();
     await click(tab, "Import");
     const seen = await watch(tab, 4);
-    check("failed-staging-message", "T-005", /Couldn't upload post\. Injected HTTP 502\./.test(seen.last), seen.all);
+    // A gateway's 502 is shown as such (T-011 review round 1), as text, never "[object Object]".
+    check("failed-staging-message", "T-005", /Couldn't upload post\. .*returned HTTP 502\./.test(seen.last), seen.all);
     await ff.close(tab);
+  },
+
+  async "gateway-error-then-find-similar"() {
+    rules([]);
+    await freshPage();
+    const tab = await openPopup();
+    await click(tab, "Find similar");
+    const searched = await until(tab, 8, similarShown);
+    rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "status", status: 502 }]);
+    await click(tab, "Import");
+    const unknown = await until(tab, 8, (t) => /Outcome unknown: .*HTTP 502/.test(t));
+    rules([]);
+    const t = Date.now();
+    await click(tab, "Find similar");
+    const again = await until(
+      tab,
+      8,
+      (text) => similarShown(text) && proxy.since(t).some((l) => l.startsWith("POST /api/posts/reverse-search")),
+    );
+    check(
+      "gateway-error-then-find-similar",
+      "T-011",
+      searched.at !== undefined && unknown.at !== undefined && again.at !== undefined,
+      `first search: ${searched.last}; after the 502: ${unknown.last}; search again: ${again.at !== undefined ? "sent" : "not sent"}, ${again.last}`,
+    );
+    await ff.close(tab);
+  },
+
+  async "referrer-only-on-own-fetch"() {
+    rules([]);
+    await freshPage();
+    const tab = await openPopup();
+    const referrer = `https://referrer.example/post/${RUN}`;
+    await withStore(tab, `post.referrer = ${JSON.stringify(referrer)}; return true;`);
+    const t = Date.now();
+    await click(tab, "Import");
+    const seen = await until(tab, 8, uploaded);
+    const images = pages.requestsSince(t);
+    const own = images.filter((r) => r.method == "GET" && r.referer == referrer);
+    const ok =
+      uploaded(seen.last) &&
+      own.length == 1 &&
+      !images.some((r) => r.marked) &&
+      !images.some((r) => r.method == "OPTIONS");
+    check(
+      "referrer-only-on-own-fetch",
+      "T-011",
+      ok,
+      `${seen.last}; image requests since Import: ${JSON.stringify(images.map(({ method, referer, marked }) => ({ method, referer, marked })))}`,
+    );
+    await ff.close(tab);
+  },
+
+  async "hung-source-preflight"() {
+    rules([]);
+    await configure({ autoSearchSimilar: true });
+    pages.state.hangHead = true;
+    try {
+      await freshPage();
+      const t = Date.now();
+      const tab = await openPopup();
+      const seen = await until(tab, TIMEOUTS.fetch * 4 + 6, similarShown);
+      const heads = pages.requestsSince(t).filter((r) => r.method == "HEAD").length;
+      check(
+        "hung-source-preflight",
+        "T-011",
+        seen.at !== undefined,
+        `${heads} unanswered HEAD requests; Find Similar ${seen.at !== undefined ? `shown after ${Math.round((Date.now() - t) / 1000)} s` : "never shown"}: ${seen.last}`,
+      );
+      await ff.close(tab);
+    } finally {
+      pages.state.hangHead = false;
+      await configure();
+    }
   },
 
   async "notifications-follow-the-setting"() {

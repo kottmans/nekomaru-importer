@@ -725,4 +725,65 @@ harness needs Firefox and the development instance, so it is not in CI.
 
 **Review:** part of the maintainer's combined review; Phase 2's exit also needs it.
 
+### Review round 1 corrections — 2026-12-10
+
+Findings from the [round 1 review](reviews/T-011.md#round-1):
+
+- **T-011-F001.** A reply to `get_operations` or `find_similar` could arrive after a newer
+  `operation_updated` broadcast and replace it. Every registry change now gives the record
+  a higher `revision`: one more than the last, at least the clock in microseconds, so it
+  also orders changes within one millisecond. `applyRecord`, which all three paths use,
+  ignores a record older than the last one applied for that post and instance.
+- **T-011-F002.** A gateway's 502, 503 or 504 after the request was forwarded was reported
+  as a failed upload, though the instance never sends these statuses itself. `requestError`
+  now turns them into a `GatewayError`, which `isUnanswered` treats like a timeout, so post
+  creation reports an unknown outcome. From that state Find similar searches again, in the
+  popup and in the background page, even after an earlier search found nothing. A new
+  search clears the previous result. The search status lines also show while an upload's
+  outcome is unknown.
+- **T-011-F003.** The background page's Referer hook matched by URL across all requests.
+  Its content fetch now carries a marker header with a random ID (`src/referrer.ts`). The
+  hook swaps that header for the Referer registered under the ID and changes no other
+  request, so a tab's request is never touched. Each overlapping fetch has its own ID. The
+  popup's hook leaves marked requests alone and returns no headers for requests it does not
+  change, so it cannot undo the background page's change.
+- **T-011-F004.** The popup's HEAD request for the content's details had no deadline. It
+  now has the source fetch's deadline (`headWithDeadline`, `cfg.timeouts.fetch`). A timeout
+  is logged and handled like any failed check, as before.
+
+Also: the trailing blank line in `DECISIONS.md` is removed.
+
+**Tests:** 16 new across 6 files.
+
+| File | New tests | What they cover |
+|---|---|---|
+| `src/tests/operations.spec.ts` | 7 | revisions within one millisecond; an earlier reply against a later broadcast; a new search clearing the old result; 502, 503 and 504 as no answer whatever the body; the instance's own 500 kept |
+| `src/tests/uploadPost.spec.ts` | 5 | an unknown outcome on a gateway answer; a fresh search after it; the marker-based Referer (only with the marked fetch, never a tab's request to the same URL, overlapping fetches, no marker without a referrer) |
+| `src/tests/referrer.spec.ts` | 3 | the marker helpers |
+| `src/tests/source.spec.ts` | 2 | the HEAD deadline |
+
+**Mutation checks** (each against one reverted fix):
+- Without the revision check, 1 test fails.
+- Without the gateway class, 3 fail.
+- With the previous background dedupe, 1 fails.
+- Without the HEAD deadline, 1 fails.
+- With the previous URL-keyed hook, 2 fail.
+
+**Firefox.** The harness gains 3 scenarios:
+- `gateway-error-then-find-similar`: a 502 from the proxy on post creation shows an
+  unknown outcome naming the status, and Find similar sends a new search after one that
+  found nothing.
+- `referrer-only-on-own-fetch`: the page server receives the background page's fetch with
+  the post's Referer, no marker header and no preflight request.
+- `hung-source-preflight`: with HEAD requests unanswered, the automatic Find Similar result
+  appears after the deadlines.
+
+`failed-staging-message` now expects the gateway's text for its injected 502.
+
+Two full runs against the development instance with 8-second deadlines:
+- **First run:** 19 of the 20 checks passed. `tag-import-and-source` failed once: the
+  popup opened on the image page did not list its posts within the harness's 10-second
+  wait. It passed in 4 later runs, alone and after the scenarios that preceded it.
+- **Second run:** all 20 checks `ok`.
+
 ---
