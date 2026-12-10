@@ -16,11 +16,11 @@
 ## In progress
 
 - [T-007](TASKS.md#t-007) — new tags get their source category whatever the default
-  category is named, under an option. Rounds 1 and 2 of review found defects in the
-  post-upload step ([record](reviews/T-007.md)); the round 2 findings are corrected. A
-  third review pass ([TESTING §7](TESTING.md#review-policy)) was authorized on
-  2026-12-09 under the maintainer's delegation and is pending. Offered upstream once
-  reviewed.
+  category is named, under an option. Rounds 1 to 3 of review found defects in the
+  post-upload step ([record](reviews/T-007.md)); round 3 resolved F001, and its F002 and
+  F003 findings are corrected. Further passes ([TESTING §7](TESTING.md#review-policy))
+  were authorized on 2026-12-09 under the maintainer's delegation: the third, and a
+  fourth, which is pending. Offered upstream once reviewed.
 
 ## Completed
 

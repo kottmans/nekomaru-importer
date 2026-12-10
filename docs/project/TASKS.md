@@ -114,15 +114,17 @@ which the maintainer agreed to on 2026-12-10 once it has been reviewed.
   the target category still exists. Each write carries the freshly fetched tag's
   version. The concurrency limit of the server's tag API is stated in the code
   ([T-007-F001](reviews/T-007.md#t-007-f001), rounds 1 and 2).
-- Every planned tag is looked up by its exact name, with the search syntax escaped,
-  however many there are, and each lookup fits in one page of results. Each planned tag
-  is counted once and written at most once. The finished state says how many tags
-  changed and how many were left alone, including after an error
-  ([T-007-F002](reviews/T-007.md#t-007-f002), rounds 1 and 2).
+- Every planned tag is fetched by its literal name (`tag/<name>`, no search syntax),
+  however many there are and whatever characters the name contains; a name that is only
+  `.` or `..` cannot be used in a request path and is left alone. Each planned tag is
+  counted once and written at most once. The finished state says how many tags changed
+  and how many were left alone, including after an error
+  ([T-007-F002](reviews/T-007.md#t-007-f002), rounds 1 to 3).
 - A failure while setting categories, whatever value it rejects with, is reported as
   that step's failure: the post stays reported as uploaded and pool updates still run.
-  The popup receives plain, bounded text, and the log line has a fixed form
-  ([T-007-F003](reviews/T-007.md#t-007-f003), rounds 1 and 2).
+  Each field of the error is read once and checked. The popup always shows a failure
+  message, as plain, bounded text or a fixed fallback, and the log line has a fixed form
+  ([T-007-F003](reviews/T-007.md#t-007-f003), rounds 1 to 3).
 - Tests through the background message handler cover these cases and a failed post
   creation.
 
