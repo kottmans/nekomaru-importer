@@ -2,7 +2,7 @@
 
 **Purpose:** Navigation to canonical review records.
 **Owner:** Reviewer
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 **Update when:** A task receives its first formal review or a record moves.
 
 Review policy is in [TESTING §7](TESTING.md#review-policy). Each record preserves
@@ -12,4 +12,10 @@ the reviewed revisions, findings, checks and subsequent rounds.
 |---|---|---|
 | T-001 | Documentation convention and fork baseline | [T-001 review](reviews/T-001.md) |
 | T-004 | Replace the upstream CI workflow and enable Actions | [T-004 review](reviews/T-004.md) |
+| T-005 | Firefox popup characterization | [T-005 review](reviews/T-005.md) |
+| T-006 | Credential-free console output | [T-006 review](reviews/T-006.md) |
 | T-007 | Carry tag types into instances whose default category has another name | [T-007 review](reviews/T-007.md) |
+| T-008 | Instance tag import and automatic source filtering | [T-008 review](reviews/T-008.md) |
+| T-009 | Percent escapes in tag names | [T-009 review](reviews/T-009.md) |
+| T-010 | Popup feedback design | [T-010 review](reviews/T-010.md) |
+| T-011 | Import and Find Similar feedback | [T-011 review](reviews/T-011.md) |
