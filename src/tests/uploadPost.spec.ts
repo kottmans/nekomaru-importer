@@ -3,6 +3,7 @@ import type { MicroTag, Tag, TagCategory } from "~/api/models";
 import {
   BrowserCommand,
   PoolDetails,
+  PostUpdateCommandData,
   PostUploadCommandData,
   PostUploadInfo,
   ScrapedPostDetails,
@@ -101,6 +102,7 @@ class FakeInstance {
   });
   getPools = vi.fn(async () => ({ query: "", offset: 0, limit: 1, total: 0, results: [] }));
   createPool = vi.fn(async () => ({}));
+  updatePost = vi.fn(async () => ({}));
 
   /** A tag stored on the instance, not on the post. */
   storeTag(names: string[], category: string, version = 1) {
@@ -365,8 +367,7 @@ describe("uploading a post with typed tags", () => {
     expect(info.updateTagsState).toEqual({ total: 0, error: "Insufficient privileges." });
     expect(instance.updateTag).not.toHaveBeenCalled();
     expect(instance.createPool).toHaveBeenCalledWith("some_pool", "default", [POST_ID]);
-    // The failure is logged in a fixed form, never with the request that failed. (The
-    // handler's inherited log of every incoming command is importer T-006.)
+    // The failure is logged in a fixed form, never with the request that failed.
     expect(categoryLog()).toEqual(["Couldn't set tag categories (AuthError)."]);
   });
 
@@ -526,5 +527,51 @@ describe("uploading a post with typed tags", () => {
     expect(instance.getTag).not.toHaveBeenCalled();
     expect(instance.updateTag).not.toHaveBeenCalled();
     expect(instance.storedCategory("some_artist")).toBe("general");
+  });
+
+  const ENCODED = btoa(`user:${AUTH_TOKEN}`);
+  const leaked = () => consoleOutput.some((line) => line.includes(AUTH_TOKEN) || line.includes(ENCODED));
+  const networkFailure = () => ({
+    isAxiosError: true,
+    name: "AxiosError",
+    code: "ERR_NETWORK",
+    message: "Network Error",
+    config: {
+      method: "post",
+      url: "https://booru.example/api/posts",
+      headers: { Authorization: `Token ${ENCODED}` },
+    },
+  });
+
+  it("never writes the auth token to the console on a successful upload", async () => {
+    instance.addTag("some_artist", "general");
+
+    const info = await upload(scrapedPost(typed("artist", "some_artist")));
+
+    expect(info.state).toBe("uploaded");
+    expect(consoleOutput).toContain("Background received message: upload_post");
+    expect(leaked()).toBe(false);
+  });
+
+  it("never writes the auth token to the console when a request fails without a server error", async () => {
+    instance.createPost.mockRejectedValue(networkFailure());
+
+    const info = await upload(scrapedPost([]));
+
+    expect(info).toMatchObject({ state: "error", error: "Network Error" });
+    expect(consoleOutput).toContain("Couldn't upload post: POST https://booru.example/api/posts failed: ERR_NETWORK");
+    expect(leaked()).toBe(false);
+  });
+
+  it("never writes the auth token to the console when a post update fails", async () => {
+    instance.updatePost.mockRejectedValue({ ...networkFailure(), response: { status: 502, data: "<html></html>" } });
+
+    await ext.listener?.(
+      new BrowserCommand("update_post", new PostUpdateCommandData(7, { version: 1 } as never, site)),
+    );
+
+    expect(consoleOutput).toContain("Background received message: update_post");
+    expect(consoleOutput).toContain("Couldn't update post: POST https://booru.example/api/posts failed: HTTP 502");
+    expect(leaked()).toBe(false);
   });
 });

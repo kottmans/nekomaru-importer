@@ -5,6 +5,7 @@ import { BrowserCommand, SetPostUploadInfoData, SetExactPostId } from "~/models"
 import { Runtime, WebRequest } from "webextension-polyfill";
 import { cfg, useMergeStore, usePopupStore } from "~/stores";
 import { refreshTagCategoryColorMap } from "~/dynamicStyle";
+import { describeCommand } from "~/logging";
 
 const pop = usePopupStore();
 const merge = useMergeStore();
@@ -20,8 +21,7 @@ watch(
 
 onMounted(() => {
   browser.runtime.onMessage.addListener((cmd: BrowserCommand, _sender: Runtime.MessageSender) => {
-    console.log("Popup received message:");
-    console.dir(cmd);
+    console.log(`Popup received message: ${describeCommand(cmd)}`);
 
     switch (cmd.name) {
       case "set_post_upload_info":

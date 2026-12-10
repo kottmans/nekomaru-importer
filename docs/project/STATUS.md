@@ -28,6 +28,8 @@ Nothing.
   triaged into the [register](../UPSTREAM.md#register); no new task proposed.
 - [T-004](COMPLETED_TASKS.md#t-004) — CI replaced: lint, tests and an unsigned build, no
   signing; the first run on the fork passed. Phase 0 is complete.
+- [T-006](COMPLETED_TASKS.md#t-006) — no API token or `Authorization` header in console
+  output; awaits the combined review, not pushed.
 - [T-007](COMPLETED_TASKS.md#t-007) — new tags get their source category whatever the
   default category is named, under an option. Closed under the maintainer's delegation
   after four review rounds ([record](reviews/T-007.md)), with one accepted Medium limit:
@@ -35,8 +37,7 @@ Nothing.
 
 ## Next
 
-1. Phase 2 starts with [T-006](TASKS.md#t-006) (no credentials in console output), which
-   the maintainer scheduled, then T-005 against the Nekomaru development instance
+1. Phase 2 continues with T-005 against the Nekomaru development instance
    (nekomaru T-003, complete).
 2. T-008 later hands the category rules to an instance that offers them (REQ-021).
 
@@ -44,7 +45,7 @@ Nothing.
 
 - **The cause of the missing feedback is unknown.** The hypotheses in ARCHITECTURE §4
   come from reading code and are untested.
-- **API tokens reach the console**: the background page logs token-bearing commands and
-  request errors (`SECURITY.md`; fix scheduled as T-006).
+- **API tokens reached the console** through logged commands and request errors. Fixed in
+  T-006, pending the combined review and a push (`SECURITY.md`).
 - **API tokens are stored unencrypted** in extension local storage (`SECURITY.md`).
 - **The add-on ID is permanent** once a build is signed with it; it is undecided.

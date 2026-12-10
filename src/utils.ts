@@ -17,9 +17,22 @@ export function encodeTagName(tagName: string) {
   return tagName.replace(/:/g, "\\:");
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function getErrorMessage(ex: any) {
-  return ex.description ?? ex.message ?? ex;
+/**
+ * The message to show for a failure: a szurubooru error's description, or an error's
+ * message. Always a string, so a raw error object, with its request configuration, never
+ * reaches a status message or the console.
+ */
+export function getErrorMessage(ex: unknown): string {
+  try {
+    const error = typeof ex == "object" && ex !== null ? (ex as Record<string, unknown>) : {};
+    const description = error.description;
+    if (typeof description == "string" && description.trim() != "") return description;
+    const message = error.message;
+    if (typeof message == "string" && message.trim() != "") return message;
+  } catch {
+    // A value whose properties cannot be read gets the fallback.
+  }
+  return typeof ex == "string" && ex.trim() != "" ? ex : "Unknown error";
 }
 
 export function emptyMicroUser(): MicroUser {

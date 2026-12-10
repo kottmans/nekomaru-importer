@@ -19,6 +19,7 @@ import { DeepReadonly } from "vue";
 import { cfg, usePopupStore } from "~/stores";
 import SzurubooruApi from "~/api";
 import { describeCategoryProgress } from "~/tagCategories";
+import { describeError } from "~/logging";
 
 const pop = usePopupStore();
 const isSearchingForSimilarPosts = ref<number>(0);
@@ -373,7 +374,7 @@ async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: st
 
     return true;
   } catch (ex) {
-    console.error(ex);
+    console.error(`Couldn't read the content's details: ${describeError(ex)}`);
     return false;
   }
 }

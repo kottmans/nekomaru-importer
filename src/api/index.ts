@@ -102,8 +102,7 @@ export default class SzurubooruApi {
       obj.contentUrl = post.contentUrl;
     }
 
-    console.log("Create new post object");
-    console.dir(obj);
+    console.log(`Creating a post from ${contentToken ? "an uploaded file" : "a URL"} with ${obj.tags.length} tags`);
 
     return (await this.apiPost("posts", obj)).data;
   }

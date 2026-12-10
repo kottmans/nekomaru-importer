@@ -47,7 +47,7 @@ Code, manifest, build or CI changes.
 
 **Outcome:** The documentation set, adoption record (DOC-001) and fork decisions (DEC-001
 to DEC-004) are in place. Review surfaced an inherited credential-logging weakness, now
-documented in SECURITY.md with a proposed fix ([T-006](TASKS.md#t-006)).
+documented in SECURITY.md with a proposed fix ([T-006](#t-006)).
 
 **Reviewed range:** `ba70f248..f28c105`. Independent review by Codex in fresh sessions,
 two rounds, recorded in [reviews/T-001.md](reviews/T-001.md):
@@ -328,3 +328,60 @@ the fork is self-contained ([DEC-006](DECISIONS.md#dec-006)). The prepared branc
 deleted unopened. The display checks were left unchanged partly to keep the change small
 for that offer; with the offer gone, they stay as scoped, because they show a default
 category in its own colour, as the instance does.
+
+---
+
+<a id="t-006"></a>
+
+## T-006 — Stop writing credentials to the console
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-09
+**Owner:** Implementer
+**Phase:** 2 (first task of the phase)
+**Depends on:** T-002
+**Relevant context:** `SECURITY.md` (first known weakness); review finding F-001 in
+[reviews/T-001.md](reviews/T-001.md); AGENTS §7 (Credentials and stored data)
+**Risk:** Medium — security fix in shared message and error paths
+**Required checks:** lint, tests, build; security-focused review
+
+### Scope
+
+Remove the API token and authorization headers from everything the extension logs: the
+background page's logging of received commands, logged request errors, and any other
+console output that can contain the instance configuration.
+
+### Acceptance criteria
+
+- No console output from the popup, options or background page contains an API token or
+  an `Authorization` header value, in success and failure paths.
+- Automated tests feed synthetic token-bearing commands and failing requests through the
+  logging paths and fail if the token appears in console output.
+- Errors still identify the failing operation, endpoint and status, so diagnosis remains
+  possible.
+
+### Closure — 2026-12-09
+
+**Outcome:** `src/logging.ts` describes commands by name and failures in one line built
+from individually read, checked fields: a request error by method, endpoint (origin and
+path only) and status or error code; a szurubooru error by name and description. The
+background page's and the popup's logs of every received command, the background page's
+`console.error` of upload and update failures, the popup's log of a failed content check,
+and the dump of each new post's request body now use it. `getErrorMessage` always returns
+text, so a raw error object never reaches a status message or the console, and it no
+longer throws on `null`.
+
+**Tests:** `src/tests/logging.spec.ts` (8) feeds request errors carrying a synthetic token
+in the `Authorization` header, request body and URL through the helpers.
+`src/tests/uploadPost.spec.ts` adds 3 tests through the background message handler, with a
+token-bearing instance configuration: a successful upload, an upload failing without a
+server response, and a failing post update. They fail if the token, or its Base64 form in
+the header, appears in any console output. Against the previous source, these 4 of the 61
+tests fail. Lint, Prettier on `src`, `tsc --noEmit`, the build and `web-ext lint` (0
+errors, 12 warnings, 1 notice, the baseline) pass.
+
+**Review:** done without a per-task review, by the maintainer's choice of one combined
+review on 2026-12-09. The security-focused review TESTING asks for is part of that review.
+
+**Not verified:** the console of a running Firefox; the popup's message log is covered
+through the shared helper, not by mounting the popup.

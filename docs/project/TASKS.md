@@ -47,36 +47,6 @@ The fix itself, which is designed after this task.
 
 ---
 
-<a id="t-006"></a>
-
-## T-006 — Stop writing credentials to the console
-
-**Status:** Ready — scheduled by the maintainer on 2026-12-09, to be done before T-005
-**Owner:** Implementer
-**Phase:** 2 (first task of the phase)
-**Depends on:** T-002
-**Relevant context:** `SECURITY.md` (first known weakness); review finding F-001 in
-[reviews/T-001.md](reviews/T-001.md); AGENTS §7 (Credentials and stored data)
-**Risk:** Medium — security fix in shared message and error paths
-**Required checks:** lint, tests, build; security-focused review
-
-### Scope
-
-Remove the API token and authorization headers from everything the extension logs: the
-background page's logging of received commands, logged request errors, and any other
-console output that can contain the instance configuration.
-
-### Acceptance criteria
-
-- No console output from the popup, options or background page contains an API token or
-  an `Authorization` header value, in success and failure paths.
-- Automated tests feed synthetic token-bearing commands and failing requests through the
-  logging paths and fail if the token appears in console output.
-- Errors still identify the failing operation, endpoint and status, so diagnosis remains
-  possible.
-
----
-
 <a id="t-009"></a>
 
 ## T-009 — Categorize tags whose names contain a percent escape

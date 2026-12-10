@@ -1,4 +1,5 @@
 import { encodeTagName, getErrorMessage, getUrl } from "~/utils";
+import { describeCommand, describeError } from "~/logging";
 import {
   BrowserCommand,
   PostUploadCommandData,
@@ -122,8 +123,8 @@ async function uploadPost(data: PostUploadCommandData) {
       });
     }
   } catch (ex: any) {
-    console.error(ex);
-    if (ex.name && ex.name == "PostAlreadyUploadedError") {
+    console.error(`Couldn't upload post: ${describeError(ex)}`);
+    if (ex?.name == "PostAlreadyUploadedError") {
       const otherPostId = (ex as PostAlreadyUploadedError).otherPostId;
       browser.runtime.sendMessage(
         new BrowserCommand("set_exact_post_id", new SetExactPostId(data.selectedSite.id, data.post.id, otherPostId)),
@@ -162,7 +163,7 @@ async function updatePost(data: PostUpdateCommandData) {
     info.state = "uploaded";
     pushInfo();
   } catch (ex: any) {
-    console.error(ex);
+    console.error(`Couldn't update post: ${describeError(ex)}`);
     info.state = "error";
     info.error = getErrorMessage(ex);
     pushInfo();
@@ -179,8 +180,7 @@ async function executeFetch(data: FetchCommandData) {
 }
 
 async function messageHandler(cmd: BrowserCommand): Promise<any> {
-  console.log("Background received message:");
-  console.dir(cmd);
+  console.log(`Background received message: ${describeCommand(cmd)}`);
 
   switch (cmd.name) {
     case "upload_post":
