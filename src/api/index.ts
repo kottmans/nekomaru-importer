@@ -88,13 +88,26 @@ export default class SzurubooruApi {
     return (await this.apiGet("tag-categories")).data;
   }
 
-  async createPost(post: ScrapedPostDetails, contentToken?: string): Promise<Post> {
+  /**
+   * `tagTypes`, when given, goes with the tags to an instance that imports tags; `withTags`
+   * false sends no scraped tags (an instance that turned tag import off, or whose setting
+   * could not be read).
+   */
+  async createPost(
+    post: ScrapedPostDetails,
+    contentToken?: string,
+    options: { withTags?: boolean; tagTypes?: Record<string, string | null> } = {},
+  ): Promise<Post & { tagImport?: unknown }> {
     const obj = <any>{
-      tags: post.tags.map((x) => x.names[0]),
+      tags: options.withTags === false ? [] : post.tags.map((x) => x.names[0]),
       safety: post.rating,
       source: post.source,
       notes: post.notes,
     };
+
+    if (options.tagTypes && options.withTags !== false) {
+      obj.tagTypes = options.tagTypes;
+    }
 
     if (contentToken) {
       obj.contentToken = contentToken;

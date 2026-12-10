@@ -15,7 +15,9 @@
 
 ## In progress
 
-Nothing.
+- [T-008](TASKS.md#t-008) — sends scraped tags with their types to an instance that imports
+  them, following its setting, with the four cases tested through the background handler;
+  the source rules await nekomaru's F002 verification. Not pushed.
 
 ## Completed
 

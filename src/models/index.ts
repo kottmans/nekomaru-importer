@@ -130,6 +130,10 @@ export class PostUploadInfo {
     /** Why setting categories stopped early. The post itself is uploaded. */
     error?: string;
   };
+  /** The instance's report, when it imported the tags with their types (T-008). */
+  tagImport?: { created: string[]; categorized: string[]; leftInDefault: string[] };
+  /** Set when the instance's tag import setting could not be read. */
+  tagImportUnknown?: boolean;
 }
 
 export type BrowserCommandName =

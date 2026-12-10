@@ -1,5 +1,6 @@
 import { encodeTagName, getErrorMessage, getUrl } from "~/utils";
 import { describeCommand, describeError } from "~/logging";
+import { importCapability, readReport, tagTypesOf } from "~/tagImport";
 import {
   BrowserCommand,
   PostUploadCommandData,
@@ -51,17 +52,25 @@ async function uploadPost(data: PostUploadCommandData) {
       console.log("contentToken is undefined. This could be a problem for some sources!");
     }
 
-    const createdPost = await szuru.createPost(data.post, contentToken);
+    // An instance that imports tags categorizes them itself (T-008).
+    const capability = await importCapability(szuru);
+    const createdPost = await szuru.createPost(
+      data.post,
+      contentToken,
+      capability == "on" ? { tagTypes: tagTypesOf(data.post.tags) } : capability == "absent" ? {} : { withTags: false },
+    );
 
     info.state = "uploaded";
     info.instancePostId = createdPost.id;
+    info.tagImport = capability == "on" ? readReport(createdPost) : undefined;
+    info.tagImportUnknown = capability == "unknown" || undefined;
     pushInfo();
 
     // Give new tags the category they have on the source site. Only tags still in the
     // instance's default category qualify, whatever that category is named. A failure here
     // leaves the post uploaded and the remaining post-processing running.
     const tagsWithCategory = data.post.tags.filter((x) => x.category);
-    if (data.setTagCategories !== false && tagsWithCategory.length != 0) {
+    if (capability == "absent" && data.setTagCategories !== false && tagsWithCategory.length != 0) {
       try {
         const result = await applyCategoryUpdates(szuru, createdPost.tags, tagsWithCategory, (progress) => {
           info.updateTagsState = progress;

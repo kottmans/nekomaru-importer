@@ -20,6 +20,7 @@ import { cfg, usePopupStore } from "~/stores";
 import SzurubooruApi from "~/api";
 import { describeCategoryProgress } from "~/tagCategories";
 import { describeError } from "~/logging";
+import { describeTagImport } from "~/tagImport";
 
 const pop = usePopupStore();
 const isSearchingForSimilarPosts = ref<number>(0);
@@ -43,6 +44,13 @@ const instanceSpecificData = readonly(
       return pop.selectedPost.instanceSpecificData[cfg.value.selectedSiteId];
     }
   }),
+);
+
+const tagImportStatus = computed(() =>
+  describeTagImport(
+    instanceSpecificData.value?.uploadState?.tagImport,
+    instanceSpecificData.value?.uploadState?.tagImportUnknown,
+  ),
 );
 
 const categoryStatus = computed(() =>
@@ -492,6 +500,10 @@ useDark();
 
       <div v-if="categoryStatus.note">
         <span>{{ categoryStatus.note }}</span>
+      </div>
+
+      <div v-if="tagImportStatus">
+        <span>{{ tagImportStatus }}</span>
       </div>
 
       <div v-if="isSearchingForSimilarPosts > 0 && instanceSpecificData?.uploadState == undefined">

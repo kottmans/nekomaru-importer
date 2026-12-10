@@ -79,7 +79,11 @@ class FakeInstance {
   tags: Tag[] = [];
   postTags: MicroTag[] = [];
 
-  createPost = vi.fn(async () => ({ id: POST_ID, tags: this.postTags }));
+  createPost = vi.fn(async (..._args: unknown[]): Promise<Record<string, unknown>> => ({
+    id: POST_ID,
+    tags: this.postTags,
+  }));
+  getInfo = vi.fn(async (): Promise<unknown> => ({ config: {} }));
   getTagCategories = vi.fn(async () => ({ results: this.categories.map((x) => ({ ...x })) }));
   getTag = vi.fn(async (name: string): Promise<unknown> => {
     const tag = this.find(name);
@@ -573,5 +577,69 @@ describe("uploading a post with typed tags", () => {
     expect(consoleOutput).toContain("Background received message: update_post");
     expect(consoleOutput).toContain("Couldn't update post: POST https://booru.example/api/posts failed: HTTP 502");
     expect(leaked()).toBe(false);
+  });
+
+  describe("against an instance that imports tags (T-008)", () => {
+    const scraped = () => [...typed("artist", "some_artist"), new TagDetails(["solo"])];
+
+    it("sends the scraped tags with their types and skips its own category step", async () => {
+      instance.addTag("some_artist", "general");
+      instance.getInfo.mockResolvedValue({ config: { importTags: true } });
+      instance.createPost.mockResolvedValue({
+        id: POST_ID,
+        tags: instance.postTags,
+        tagImport: {
+          enabled: true,
+          created: ["solo"],
+          categorized: ["some_artist"],
+          leftInDefault: ["solo"],
+          merged: [],
+          rejected: [],
+        },
+      });
+
+      const info = await upload(scrapedPost(scraped()));
+
+      const options = instance.createPost.mock.calls[0][2] as Record<string, unknown>;
+      expect(options).toEqual({ tagTypes: { some_artist: "artist", solo: null } });
+      expect(instance.getTagCategories).not.toHaveBeenCalled();
+      expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
+      expect(info.tagImport).toEqual({ created: ["solo"], categorized: ["some_artist"], leftInDefault: ["solo"] });
+      expect(info.updateTagsState).toBeUndefined();
+    });
+
+    it("sends no scraped tags when the instance turned tag import off", async () => {
+      instance.addTag("some_artist", "general");
+      instance.getInfo.mockResolvedValue({ config: { importTags: false } });
+
+      const info = await upload(scrapedPost(scraped()));
+
+      expect(instance.createPost.mock.calls[0][2]).toEqual({ withTags: false });
+      expect(instance.getTagCategories).not.toHaveBeenCalled();
+      expect(info.state).toBe("uploaded");
+      expect(info.tagImport).toBeUndefined();
+    });
+
+    it("categorizes as before when the instance lacks the feature", async () => {
+      instance.addTag("some_artist", "general");
+
+      const info = await upload(scrapedPost(scraped()));
+
+      expect(instance.createPost.mock.calls[0][2]).toEqual({});
+      expect(instance.getTagCategories).toHaveBeenCalled();
+      expect(info.updateTagsState).toMatchObject({ total: 1, totalChanged: 1 });
+    });
+
+    it("sends no scraped tags and says so when the setting cannot be read", async () => {
+      instance.addTag("some_artist", "general");
+      instance.getInfo.mockRejectedValue(new Error("Network Error"));
+
+      const info = await upload(scrapedPost(scraped()));
+
+      expect(instance.createPost.mock.calls[0][2]).toEqual({ withTags: false });
+      expect(instance.getTagCategories).not.toHaveBeenCalled();
+      expect(info.state).toBe("uploaded");
+      expect(info.tagImportUnknown).toBe(true);
+    });
   });
 });

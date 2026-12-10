@@ -82,7 +82,8 @@ unaddressable rather than missing.
 
 ## T-008 — Use the instance's tag import when it offers one
 
-**Status:** Proposed
+**Status:** Implemented except the source rules, which await nekomaru's F002 verification;
+review deferred to the maintainer's combined review
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-007; nekomaru T-017 (the instance's rules, setting and additive API)
@@ -128,3 +129,23 @@ From nekomaru's approved design (its ARC-001 with the round 1 amendment and ARCH
   and the single retry on an expired token.
 - Automated tests cover the four cases through the background upload handler, including
   the result shown after creation.
+
+### Implementation record — 2026-12-10
+
+`src/tagImport.ts` reads `importTags` from the instance's `GET /api/info` before the post
+is created and acts on the four cases: true, the extension sends its scraped tags as
+`tags` with a `tagTypes` object of name to type (or `null`), skips its own category step,
+and the popup shows the instance's report ("Imported tags: … created, … categorized, …
+left in the default category"); false, it sends no scraped tags; absent, it categorizes
+as T-007 left it, under its own option; a failed request, it sends no scraped tags, skips
+its category step, and the popup says it could not check the setting. The same applies
+to URL and token uploads, through `SzurubooruApi.createPost`.
+
+**Tests:** `src/tests/tagImport.spec.ts` (5) and four cases in `src/tests/uploadPost.spec.ts`
+through the background upload handler, including the report shown after creation. All 70
+tests, lint, Prettier, `tsc --noEmit`, the build and `web-ext lint` (0 errors, 12 warnings,
+1 notice) pass.
+
+**Not done yet:** removing fetch URLs from the composed source, which waits for nekomaru's
+F002 verification. **Not verified:** a Firefox import against the development instance; the
+instance side of the contract is verified there (nekomaru T-017).
