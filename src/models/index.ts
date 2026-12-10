@@ -125,6 +125,8 @@ export class PostUploadInfo {
     current?: number;
     /** Tags actually moved, set when the step finishes. */
     totalChanged?: number;
+    /** Planned tags left as they are, because they or the instance changed. */
+    unchanged?: number;
     /** Why setting categories stopped early. The post itself is uploaded. */
     error?: string;
   };

@@ -55,6 +55,10 @@ export default class SzurubooruApi {
     return (await this.apiGet("post/" + id)).data;
   }
 
+  async getTag(name: string): Promise<Tag> {
+    return (await this.apiGet("tag/" + encodeURIComponent(name))).data;
+  }
+
   async updateTag(tag: Tag): Promise<any> {
     return (await this.apiPut("tag/" + encodeURIComponent(tag.names[0]), tag)).data;
   }

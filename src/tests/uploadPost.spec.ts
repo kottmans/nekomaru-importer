@@ -56,47 +56,16 @@ vi.mock("~/api", () => ({
   default: { createFromConfig: () => api.current },
 }));
 
-const SERVER_PAGE_LIMIT = 100;
-
-const searchError = (description: string) => ({ name: "SearchError", title: "Search error", description });
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * One regular expression per alternative in an anonymous tag query, parsed as the server
- * parses it (server/szurubooru/search/parser.py and configs/util.py): the query is
- * lowercased; an unescaped leading `-` negates, an unescaped `:` makes a named token,
- * unescaped `,` separates alternatives, an unescaped `..` makes a range, which tag names
- * reject, and an unescaped `*` is a wildcard. A backslash escapes one of `*\:-.,`.
- */
-function parseTagQuery(query: string): RegExp[] {
-  const text = query.toLowerCase();
-  if (/\s/.test(text) || text.startsWith("-") || /(?<!\\):/.test(text)) {
-    throw searchError(`Not a single list of tag names: ${text}`);
-  }
-  return text.split(/(?<!\\),/).map((term) => {
-    if (/(?<!\\)\.(?<!\\)\./.test(term)) {
-      throw searchError("Ranged criterion is invalid in this context. Did you forget to escape the dots?");
-    }
-    let pattern = "";
-    for (let i = 0; i < term.length; i++) {
-      let char = term[i];
-      if (char == "\\") {
-        char = term[++i];
-        if (char === undefined || !"*\\:-.,".includes(char)) {
-          throw searchError("Unknown escape sequence");
-        }
-        pattern += escapeRegExp(char);
-      } else {
-        pattern += char == "*" ? ".*" : escapeRegExp(char);
-      }
-    }
-    return new RegExp(`^${pattern}$`, "i");
-  });
-}
+const notFound = (name: string) => ({
+  name: "TagNotFoundError",
+  title: "Not found",
+  description: `Tag ${name} not found.`,
+});
 
 /**
- * An instance with tag categories and full, versioned tags. Tag search follows the
- * server's query syntax, orders by first name and enforces the server's page limit.
+ * An instance with tag categories and full, versioned tags. `getTag` and `updateTag`
+ * resolve a name as the server's `tag/<name>` does: an exact, case-insensitive match on
+ * any of a tag's names.
  */
 class FakeInstance {
   categories: TagCategory[] = ["general", "artist", "character", "copyright", "circle"].map((name) => ({
@@ -111,19 +80,15 @@ class FakeInstance {
 
   createPost = vi.fn(async () => ({ id: POST_ID, tags: this.postTags }));
   getTagCategories = vi.fn(async () => ({ results: this.categories.map((x) => ({ ...x })) }));
-  getTags = vi.fn(async (query: string, offset = 0, limit = 100) => {
-    const terms = parseTagQuery(query);
-    const matches = this.tags
-      .filter((t) => t.names.some((n) => terms.some((term) => term.test(n))))
-      .sort((a, b) => a.names[0].localeCompare(b.names[0]));
-    const results = matches.slice(offset, offset + Math.min(limit, SERVER_PAGE_LIMIT));
-    return {
-      query,
-      offset,
-      limit,
-      total: matches.length,
-      results: results.map((t) => ({ ...t, names: [...t.names] })),
-    };
+  getTag = vi.fn(async (name: string): Promise<unknown> => {
+    const tag = this.find(name);
+    if (!tag) {
+      throw notFound(name);
+    }
+    return { ...tag, names: [...tag.names] };
+  });
+  getTags = vi.fn(async () => {
+    throw new Error("The category step does not search tags.");
   });
   updateTag = vi.fn(async (tag: Tag) => {
     const stored = this.find(tag.names[0]);
@@ -234,7 +199,7 @@ describe("uploading a post with typed tags", () => {
     instance.addTag("some_character", "general", "general", 7);
 
     const info = await upload(
-      scrapedPost([new TagDetails(["some_artist"], "artist"), new TagDetails(["some_character"], "character")]),
+      scrapedPost([...typed("artist", "some_artist"), ...typed("character", "some_character")]),
     );
 
     expect(instance.updateTag).toHaveBeenCalledTimes(1);
@@ -247,7 +212,7 @@ describe("uploading a post with typed tags", () => {
     expect(instance.storedCategory("some_character")).toBe("character");
     expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
     expect(info.error).toBeUndefined();
-    expect(info.updateTagsState).toEqual({ total: 2, current: 2, totalChanged: 1 });
+    expect(info.updateTagsState).toEqual({ total: 2, current: 2, unchanged: 1, totalChanged: 1 });
   });
 
   it("leaves tags alone when the default category changes during the upload", async () => {
@@ -265,9 +230,9 @@ describe("uploading a post with typed tags", () => {
     expect(instance.updateTag).not.toHaveBeenCalled();
     expect(instance.storedCategory("some_artist")).toBe("general");
     expect(info.state).toBe("uploaded");
-    expect(info.updateTagsState).toEqual({ total: 1, current: 1, totalChanged: 0 });
+    expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 1, totalChanged: 0 });
     expect(categoryLog()).toEqual([
-      "Not adding the 'artist' category to the tag 'some_artist' because the tag or the instance's categories changed during the upload.",
+      "Not adding the 'artist' category to the tag 'some_artist' because its category or the instance's categories changed during the upload.",
     ]);
   });
 
@@ -284,12 +249,12 @@ describe("uploading a post with typed tags", () => {
     const info = await upload(scrapedPost(typed("artist", "some_artist")));
 
     expect(instance.storedCategory("some_artist")).toBe("artist");
-    expect(info.updateTagsState).toEqual({ total: 1, current: 1, totalChanged: 1 });
+    expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 0, totalChanged: 1 });
   });
 
   it("does not write to another tag that has taken a name the post listed", async () => {
     // The post listed old_name; it has since been merged into other_tag, which kept the
-    // name as an alias. The lookup by name now finds other_tag, which the post never had.
+    // name as an alias. Fetching old_name now returns other_tag, which the post never had.
     instance.postTags.push({ names: ["old_name"], category: "general", usages: 1 });
     instance.storeTag(["other_tag", "old_name"], "general", 4);
 
@@ -297,72 +262,91 @@ describe("uploading a post with typed tags", () => {
 
     expect(instance.updateTag).not.toHaveBeenCalled();
     expect(instance.storedCategory("other_tag")).toBe("general");
-    expect(info.updateTagsState).toEqual({ total: 1, current: 1, totalChanged: 0 });
+    expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 1, totalChanged: 0 });
+    expect(categoryLog()).toEqual([
+      "Not adding the 'artist' category to the tag 'old_name' because its names changed on the instance during the upload.",
+    ]);
   });
 
-  it("finds tag names containing search syntax exactly", async () => {
-    const names = ["re:zero", "k-on!", "...", "-leading_dash", "star*name", "comma,name", "back\\slash", "dr._slump"];
+  it("fetches every tag by its literal name, whatever characters it contains", async () => {
+    const names = [
+      "ends_with\\",
+      "next_tag",
+      "(--wildcard--)",
+      "re:zero",
+      "...",
+      "-leading_dash",
+      "star*name",
+      "comma,name",
+      "100%",
+      "fate/stay_night",
+    ];
     names.forEach((name) => instance.addTag(name, "general"));
-    // Tags a wildcard or a range would also match: more than one page of them.
     for (let i = 0; i < 150; i++) {
       instance.storeTag([`star${i}name`], "general");
     }
 
     const info = await upload(scrapedPost(typed("copyright", ...names)));
 
+    expect(instance.getTag.mock.calls.map(([name]) => name)).toEqual(names);
+    expect(instance.getTags).not.toHaveBeenCalled();
     expect(names.filter((name) => instance.storedCategory(name) != "copyright")).toEqual([]);
-    expect(instance.tags.filter((t) => t.names[0].startsWith("star") && t.category != "general")).toHaveLength(1);
-    expect(instance.updateTag).toHaveBeenCalledTimes(names.length);
-    expect(instance.getTags.mock.calls.map(([, offset]) => offset)).toEqual([0]);
-    expect(info.updateTagsState).toEqual({ total: names.length, current: names.length, totalChanged: names.length });
+    expect(instance.tags.filter((t) => t.category != "general")).toHaveLength(names.length);
+    expect(info.updateTagsState).toEqual({
+      total: names.length,
+      current: names.length,
+      unchanged: 0,
+      totalChanged: names.length,
+    });
   });
 
-  it("moves every planned tag when the plan is larger than one page of results", async () => {
+  it("leaves a tag named . or .. alone and carries on", async () => {
+    ["..", ".", "some_artist"].forEach((name) => instance.addTag(name, "general"));
+
+    const info = await upload(scrapedPost(typed("artist", "..", ".", "some_artist")));
+
+    expect(instance.getTag.mock.calls.map(([name]) => name)).toEqual(["some_artist"]);
+    expect(instance.storedCategory("..")).toBe("general");
+    expect(instance.storedCategory("some_artist")).toBe("artist");
+    expect(info.updateTagsState).toEqual({ total: 3, current: 3, unchanged: 2, totalChanged: 1 });
+  });
+
+  it("moves every planned tag when there are more than one page of them", async () => {
     const names = Array.from({ length: 101 }, (_, i) => `artist_${String(i).padStart(3, "0")}`);
     names.forEach((name) => instance.addTag(name, "general"));
 
     const info = await upload(scrapedPost(typed("artist", ...names)));
 
+    expect(instance.getTag).toHaveBeenCalledTimes(101);
     expect(instance.updateTag).toHaveBeenCalledTimes(101);
     expect(names.filter((name) => instance.storedCategory(name) != "artist")).toEqual([]);
-    expect(instance.getTags).toHaveBeenCalledTimes(3);
-    for (const [, offset, limit] of instance.getTags.mock.calls) {
-      expect(offset).toBe(0);
-      expect(limit).toBeLessThanOrEqual(SERVER_PAGE_LIMIT);
-    }
     expect(info.state).toBe("uploaded");
-    expect(info.updateTagsState).toEqual({ total: 101, current: 101, totalChanged: 101 });
-  });
-
-  it("counts and writes each planned tag once when a response repeats a tag", async () => {
-    instance.addTag("some_artist", "general");
-    instance.addTag("some_character", "general");
-    const search = instance.getTags.getMockImplementation()!;
-    instance.getTags.mockImplementation(async (...args) => {
-      const page = await search(...args);
-      return { ...page, total: page.total * 2, results: [...page.results, ...page.results.map((t) => ({ ...t }))] };
-    });
-
-    const info = await upload(
-      scrapedPost([...typed("artist", "some_artist"), ...typed("character", "some_character")]),
-    );
-
-    expect(instance.updateTag).toHaveBeenCalledTimes(2);
-    expect(info.updateTagsState).toEqual({ total: 2, current: 2, totalChanged: 2 });
+    expect(info.updateTagsState).toEqual({ total: 101, current: 101, unchanged: 0, totalChanged: 101 });
     expect(ext.infos.every((x) => (x.updateTagsState?.current ?? 0) <= (x.updateTagsState?.total ?? 0))).toBe(true);
   });
 
-  it("finishes with a clear state when no planned tag is found", async () => {
-    // The post listed the tag, but it was deleted before the lookup.
+  it("finishes with a clear state when a planned tag no longer exists", async () => {
+    // The post listed the tag, but it was deleted before the fetch.
     instance.postTags.push({ names: ["deleted_tag"], category: "general", usages: 1 });
 
     const info = await upload(scrapedPost(typed("artist", "deleted_tag")));
 
     expect(info.state).toBe("uploaded");
-    expect(info.updateTagsState).toEqual({ total: 1, current: 1, totalChanged: 0 });
-    expect(describeCategoryProgress(info.updateTagsState)).toEqual({
-      note: "Left 1 tag unchanged because it changed on the instance during the upload",
-    });
+    expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 1, totalChanged: 0 });
+    expect(describeCategoryProgress(info.updateTagsState)).toEqual({ note: "Left 1 tag unchanged" });
+    expect(categoryLog()).toEqual([
+      "Not adding the 'artist' category to the tag 'deleted_tag' because the instance no longer has a tag by that name.",
+    ]);
+  });
+
+  it("does not write when the fetch returns something other than a tag", async () => {
+    instance.addTag("some_artist", "general");
+    instance.getTag.mockResolvedValue({ query: "", results: [] });
+
+    const info = await upload(scrapedPost(typed("artist", "some_artist")));
+
+    expect(instance.updateTag).not.toHaveBeenCalled();
+    expect(info.updateTagsState).toEqual({ total: 1, current: 1, unchanged: 1, totalChanged: 0 });
   });
 
   it("keeps the post uploaded and adds it to its pool when the category lookup fails", async () => {
@@ -386,15 +370,43 @@ describe("uploading a post with typed tags", () => {
     expect(categoryLog()).toEqual(["Couldn't set tag categories (AuthError)."]);
   });
 
-  const unexpectedRejections: [string, unknown][] = [
-    ["null", null],
-    ["undefined", undefined],
-    ["a string", "raw text"],
-    ["a named object with no text", { name: "WeirdError", data: { detail: "raw response" } }],
-    ["a name that is not an identifier", { name: "Bad name <b>", message: 42 }],
+  let nameReads = 0;
+  const unexpectedRejections: [string, unknown, string][] = [
+    ["null", null, "unknown error"],
+    ["undefined", undefined, "unknown error"],
+    ["a string", "raw text", "unknown error"],
+    ["a named object with no text", { name: "WeirdError", data: { detail: "raw response" } }, "WeirdError"],
+    ["a name that is not an identifier", { name: "Bad name <b>", message: 42 }, "unknown error"],
+    ["a description of control characters only", { name: "ServerError", description: "\u0000\u0007\n" }, "ServerError"],
+    [
+      "a name that changes after it is checked",
+      {
+        get name() {
+          return nameReads++ == 0 ? "AuthError" : { toString: () => "Auth\nError" };
+        },
+      },
+      "AuthError",
+    ],
+    [
+      "fields that cannot become strings",
+      {
+        name: {
+          toString() {
+            throw new Error("no string");
+          },
+        },
+        description: {
+          toString() {
+            throw new Error("no string");
+          },
+        },
+      },
+      "unknown error",
+    ],
   ];
-  for (const [label, rejection] of unexpectedRejections) {
+  for (const [label, rejection, logName] of unexpectedRejections) {
     it(`keeps the post uploaded when the category step rejects with ${label}`, async () => {
+      nameReads = 0;
       instance.addTag("some_artist", "general");
       instance.getTagCategories.mockImplementation(() => Promise.reject(rejection));
 
@@ -403,9 +415,11 @@ describe("uploading a post with typed tags", () => {
       expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
       expect(info.error).toBeUndefined();
       expect(info.updateTagsState).toEqual({ total: 0, error: "The instance returned an unexpected error." });
+      expect(describeCategoryProgress(info.updateTagsState).failed).toBe(
+        "Couldn't set tag categories. The instance returned an unexpected error.",
+      );
       expect(instance.createPool).toHaveBeenCalledWith("some_pool", "default", [POST_ID]);
-      const expectedName = label == "a named object with no text" ? "WeirdError" : "unknown error";
-      expect(categoryLog()).toEqual([`Couldn't set tag categories (${expectedName}).`]);
+      expect(categoryLog()).toEqual([`Couldn't set tag categories (${logName}).`]);
     });
   }
 
@@ -422,20 +436,23 @@ describe("uploading a post with typed tags", () => {
     expect(categoryLog()).toEqual(["Couldn't set tag categories (ServerError)."]);
   });
 
-  it("reports the writes made before a tag changes between its lookup and its update", async () => {
+  it("reports what was done before a tag changes between its fetch and its update", async () => {
+    instance.postTags.push({ names: ["deleted_tag"], category: "general", usages: 1 });
     instance.addTag("some_artist", "general");
     instance.addTag("some_character", "general");
-    // Another client edits some_character after this lookup returns it.
-    const search = instance.getTags.getMockImplementation()!;
-    instance.getTags.mockImplementation(async (...args) => {
-      const page = await search(...args);
-      instance.find("some_character")!.version++;
-      return page;
+    // Another client edits some_character after this fetch returns it.
+    const fetch = instance.getTag.getMockImplementation()!;
+    instance.getTag.mockImplementation(async (name) => {
+      const tag = await fetch(name);
+      if (name == "some_character") {
+        instance.find("some_character")!.version++;
+      }
+      return tag;
     });
 
     const info = await upload(
       scrapedPost(
-        [...typed("artist", "some_artist"), ...typed("character", "some_character")],
+        [...typed("artist", "deleted_tag", "some_artist"), ...typed("character", "some_character")],
         [new PoolDetails(["some_pool"])],
       ),
     );
@@ -443,8 +460,9 @@ describe("uploading a post with typed tags", () => {
     expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
     expect(info.error).toBeUndefined();
     expect(info.updateTagsState).toEqual({
-      total: 2,
-      current: 2,
+      total: 3,
+      current: 3,
+      unchanged: 1,
       totalChanged: 1,
       error: "Someone else modified this.",
     });
@@ -454,7 +472,37 @@ describe("uploading a post with typed tags", () => {
     expect(describeCategoryProgress(info.updateTagsState)).toEqual({
       updated: "Updated 1 tag before the error",
       failed: "Couldn't set tag categories. Someone else modified this.",
+      note: "Left 1 tag unchanged",
     });
+  });
+
+  it("treats a failed tag fetch other than not found as the step's failure", async () => {
+    instance.addTag("some_artist", "general");
+    instance.addTag("some_character", "general");
+    const fetch = instance.getTag.getMockImplementation()!;
+    instance.getTag.mockImplementation(async (name) => {
+      if (name == "some_character") {
+        throw { name: "AuthError", title: "", description: "Insufficient privileges." };
+      }
+      return fetch(name);
+    });
+
+    const info = await upload(
+      scrapedPost(
+        [...typed("artist", "some_artist"), ...typed("character", "some_character")],
+        [new PoolDetails(["some_pool"])],
+      ),
+    );
+
+    expect(info.state).toBe("uploaded");
+    expect(info.updateTagsState).toEqual({
+      total: 2,
+      current: 2,
+      unchanged: 0,
+      totalChanged: 1,
+      error: "Insufficient privileges.",
+    });
+    expect(instance.createPool).toHaveBeenCalledWith("some_pool", "default", [POST_ID]);
   });
 
   it("still reports a failed post creation as a failed upload", async () => {
@@ -475,7 +523,7 @@ describe("uploading a post with typed tags", () => {
     expect(info.state).toBe("uploaded");
     expect(info.updateTagsState).toBeUndefined();
     expect(instance.getTagCategories).not.toHaveBeenCalled();
-    expect(instance.getTags).not.toHaveBeenCalled();
+    expect(instance.getTag).not.toHaveBeenCalled();
     expect(instance.updateTag).not.toHaveBeenCalled();
     expect(instance.storedCategory("some_artist")).toBe("general");
   });

@@ -10,7 +10,7 @@ import {
 } from "~/models";
 import { PostAlreadyUploadedError, UpdatePoolRequest } from "~/api/models";
 import SzurubooruApi from "~/api";
-import { applyCategoryUpdates, describeCategoryFailure } from "~/tagCategories";
+import { applyCategoryUpdates, describeCategoryFailure, unchangedReasons } from "~/tagCategories";
 
 // Only on dev mode
 if (import.meta.hot) {
@@ -74,7 +74,7 @@ async function uploadPost(data: PostUploadCommandData) {
         }
         for (const unchanged of result.unchanged) {
           console.log(
-            `Not adding the '${unchanged.category}' category to the tag '${unchanged.name}' because the tag or the instance's categories changed during the upload.`,
+            `Not adding the '${unchanged.category}' category to the tag '${unchanged.name}' because ${unchangedReasons[unchanged.reason]}.`,
           );
         }
       } catch (ex: unknown) {
