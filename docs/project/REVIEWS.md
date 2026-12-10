@@ -11,3 +11,4 @@ the reviewed revisions, findings, checks and subsequent rounds.
 | Task | Scope | Canonical record |
 |---|---|---|
 | T-001 | Documentation convention and fork baseline | [T-001 review](reviews/T-001.md) |
+| T-004 | Replace the upstream CI workflow and enable Actions | [T-004 review](reviews/T-004.md) |
