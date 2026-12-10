@@ -453,6 +453,11 @@ only its network adapter replaced, so the errors are the ones Axios builds, with
 only their leak assertions kept, both merge paths included. The cancelled request and the
 instance's own error never carried the request, so they pass on both.
 
+**Checks:** 162 tests in 11 files, eslint, Prettier, `tsc --noEmit`, the build and
+`web-ext lint` (0 errors, 12 warnings, 1 notice, the baseline) pass. The Firefox harness,
+run with this build against the development instance, passed all 20 checks, and no token
+appeared in its 274 lines of browser output.
+
 ---
 
 <a id="t-009"></a>

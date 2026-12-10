@@ -3,7 +3,7 @@
 **Current phase:** Phase 2 — Reliable feedback (IMPORT-001)
 **Overall state:** Phase 2 implemented: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox; the combined review approved every task except T-006, whose round 2 Critical finding is corrected and awaits verification
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` at `ad5291f`, local)
+**Last verified against repository:** 2026-12-10 (`main` at `1bbea2f`, local)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
