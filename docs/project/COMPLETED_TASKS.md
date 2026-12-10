@@ -181,3 +181,54 @@ added so that a feature request or a question is not recorded as a declined item
 decline is the maintainer's decision.
 
 **Review:** none required; the task changed documentation only (TESTING §7).
+
+---
+
+<a id="t-004"></a>
+
+## T-004 — Replace the upstream CI workflow and enable Actions
+
+**Status:** Complete
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 0
+**Depends on:** T-002
+**Relevant context:** ARCHITECTURE §6; DEC-001; REQ-033; upstream issue #43
+**Risk:** Medium — the upstream workflow signs with upstream's add-on IDs and credentials
+**Required checks:** workflow syntax check; one successful run on the fork after enabling
+
+### Scope
+
+Replace `.github/workflows/build.yaml` with a workflow that installs, lints, tests and
+builds an unsigned artifact, with no signing step and no upstream add-on ID. Decide
+whether GitVersion (which needs .NET) stays for version numbers. Enable Actions only after
+the change is pushed with the maintainer's approval.
+
+### Acceptance criteria
+
+- No workflow references upstream's add-on IDs or signing secrets.
+- The workflow passes on the fork.
+
+### Closure — 2026-12-10
+
+**Outcome:** upstream's signing workflow, its GitVersion setup and `GitVersion.yml` are
+removed, and `.github/workflows/ci.yaml` installs from the lockfile, lints, tests, builds,
+runs `web-ext lint` and uploads the unsigned `extension/` directory for 14 days. It has
+read-only repository access, uses no secrets, sets no add-on ID and pins actions to commit
+hashes. GitVersion's removal is [DEC-005](DECISIONS.md#dec-005). Upstream's failing test
+for a nonexistent `Logo.vue` is removed. Actions is enabled on the fork with only
+GitHub-owned actions and `pnpm/action-setup` allowed and commit pinning required; the
+default workflow token is read-only and cannot approve pull requests.
+
+**Reviewed range:** `136df01..30f13b3`. Independent review by Codex in a fresh session,
+one round, approved at `30f13b3` ([reviews/T-004.md](reviews/T-004.md)).
+
+**First run on the fork:**
+[run 48443711844](https://github.com/kottmans/nekomaru-importer/actions/runs/48443711844),
+manual dispatch on `99cc9fb`, successful: lint, tests, build and `web-ext lint` (0 errors,
+12 warnings, the baseline); artifact `nekomaru-importer-unsigned`, 409,688 bytes, expiring
+2026-12-24.
+
+**Limits carried forward:** the artifact is unsigned, so Firefox loads it only temporarily
+until signed releases in Phase 5; the `web-ext lint` warnings and missing data-collection
+declaration remain known gaps.

@@ -11,34 +11,6 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ---
 
-## Phase 0 — Repository and environment setup
-
-<a id="t-004"></a>
-
-## T-004 — Replace the upstream CI workflow and enable Actions
-
-**Status:** In Review
-**Owner:** Implementer
-**Phase:** 0
-**Depends on:** T-002
-**Relevant context:** ARCHITECTURE §6; DEC-001; REQ-033; upstream issue #43
-**Risk:** Medium — the upstream workflow signs with upstream's add-on IDs and credentials
-**Required checks:** workflow syntax check; one successful run on the fork after enabling
-
-### Scope
-
-Replace `.github/workflows/build.yaml` with a workflow that installs, lints, tests and
-builds an unsigned artifact, with no signing step and no upstream add-on ID. Decide
-whether GitVersion (which needs .NET) stays for version numbers. Enable Actions only after
-the change is pushed with the maintainer's approval.
-
-### Acceptance criteria
-
-- No workflow references upstream's add-on IDs or signing secrets.
-- The workflow passes on the fork.
-
----
-
 ## Phase 2 — Reliable feedback (IMPORT-001)
 
 <a id="t-005"></a>
