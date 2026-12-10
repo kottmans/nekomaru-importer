@@ -2,6 +2,7 @@ import byteSize from "byte-size";
 import { MicroUser, Post } from "./api/models";
 import { ScrapedPostDetails, TagDetails } from "./models";
 import SzurubooruApi from "./api";
+import { recordFetch } from "./attribution";
 
 export function getUrl(root: string, ...parts: string[]): string {
   let url = root.replace(/\/+$/, "");
@@ -133,7 +134,9 @@ export async function ensurePostHasContentToken(selectedInstance: SzurubooruApi,
   }
 
   try {
-    const tmpRes = await selectedInstance.uploadTempFile(post.contentUrl, post.uploadMode);
+    const tmpRes = await selectedInstance.uploadTempFile(post.contentUrl, post.uploadMode, (finalUrl, redirected) =>
+      recordFetch(post, post.contentUrl, finalUrl, redirected),
+    );
     // Save contentToken in PostViewModel so that we can reuse it when creating/uploading the post.
     instanceSpecificData.contentToken = tmpRes.token;
   } catch (ex) {

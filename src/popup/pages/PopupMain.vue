@@ -21,6 +21,7 @@ import SzurubooruApi from "~/api";
 import { describeCategoryProgress } from "~/tagCategories";
 import { describeError } from "~/logging";
 import { describeTagImport } from "~/tagImport";
+import { recordFetch } from "~/attribution";
 
 const pop = usePopupStore();
 const isSearchingForSimilarPosts = ref<number>(0);
@@ -350,8 +351,10 @@ async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: st
   // We are missing cookies/etc which means that the request might fail.
   // If you want access to the cookies/session/etc then you need to execute this code inside the content script.
   try {
-    // This request follows redirects.
+    // This request follows redirects. Its URLs are kept so that none of them is sent as
+    // the post's source (see ~/attribution).
     const res = await fetch(contentUrl, { method: "HEAD" });
+    recordFetch(post, contentUrl, res.url, res.redirected);
     const size = res.headers.get("Content-Length");
     const type = res.headers.get("Content-Type");
 

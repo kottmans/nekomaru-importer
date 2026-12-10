@@ -78,6 +78,10 @@ export class ScrapedPostDetails {
   referrer?: string;
   resolution?: [number, number];
   instanceSpecificData: MappedInstanceSpecificData = {};
+  /** Every URL requested or reached for the content (see ~/attribution). */
+  fetchedUrls: string[] = [];
+  /** Set when a content fetch was redirected through hops that could not be seen. */
+  fetchChainIncomplete = false;
 
   constructor(post: ScrapedPost) {
     this.contentUrl = post.contentUrl;
@@ -87,6 +91,7 @@ export class ScrapedPostDetails {
     this.contentType = post.contentType;
     this.rating = post.rating;
     this.source = post.sources.join("\n");
+    this.fetchedUrls = [post.contentUrl, post.extraContentUrl].filter((x): x is string => !!x);
     this.referrer = post.referrer;
     this.tags = post.tags.map((x) => TagDetails.fromScapedTag(x));
     this.notes = post.notes;

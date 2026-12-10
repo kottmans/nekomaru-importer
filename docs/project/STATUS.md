@@ -2,7 +2,7 @@
 
 **Current phase:** Phase 2 — Reliable feedback (IMPORT-001)
 **Overall state:** Phase 0 complete; T-007 changes tag categorization after upload
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 **Last verified against repository:** 2026-12-09 (`main` after T-007)
 **Owner:** Planner; task owners update their own entries
 
@@ -16,8 +16,10 @@
 ## In progress
 
 - [T-008](TASKS.md#t-008) — sends scraped tags with their types to an instance that imports
-  them, following its setting, with the four cases tested through the background handler;
-  the source rules await nekomaru's F002 verification. Not pushed.
+  them, following its setting, and never sends a URL it fetched content from as the
+  source; an expired staged file is staged again once. Implemented and tested through the
+  background handler; awaits the combined review, not pushed. Accepted limit: a redirected
+  content fetch sends no automatic source.
 
 ## Completed
 
@@ -41,7 +43,7 @@
 
 1. Phase 2 continues with T-005 against the Nekomaru development instance
    (nekomaru T-003, complete).
-2. T-008 later hands the category rules to an instance that offers them (REQ-021).
+2. The maintainer's combined review of T-006 to T-008, then a push.
 
 ## Current risks
 

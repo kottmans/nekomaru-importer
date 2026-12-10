@@ -82,8 +82,7 @@ unaddressable rather than missing.
 
 ## T-008 — Use the instance's tag import when it offers one
 
-**Status:** Implemented except the source rules, which await nekomaru's F002 verification;
-review deferred to the maintainer's combined review
+**Status:** Implemented; review deferred to the maintainer's combined review
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-007; nekomaru T-017 (the instance's rules, setting and additive API)
@@ -146,6 +145,37 @@ through the background upload handler, including the report shown after creation
 tests, lint, Prettier, `tsc --noEmit`, the build and `web-ext lint` (0 errors, 12 warnings,
 1 notice) pass.
 
-**Not done yet:** removing fetch URLs from the composed source, which waits for nekomaru's
-F002 verification. **Not verified:** a Firefox import against the development instance; the
-instance side of the contract is verified there (nekomaru T-017).
+### Implementation record, source rules — 2026-12-10
+
+After nekomaru's F002 design was approved, `src/attribution.ts` implements the extension's
+half of its SEC-001 source rules. `ScrapedPostDetails` carries `fetchedUrls`, seeded with
+the scraped content and extra content URLs, and `fetchChainIncomplete`. Every content
+fetch records the URL requested and the response's final URL: the popup's HEAD request
+and the download that stages a token (`SzurubooruApi.uploadTempFile`, through a callback).
+Replacing `contentUrl` only adds to the set. Before `createPost`, the background handler
+drops every source entry whose comparable form (`comparableUrl`: scheme and host
+lowercased, the host in IDNA form, default port removed, path and query kept, fragment
+dropped) matches a fetched URL; for a URL upload the content URL the server will fetch
+counts as fetched. Blank entries are dropped and an empty result sends an empty source.
+When the instance answers a token with `MissingOrExpiredRequiredFileError`, the handler
+stages the content once more, records that fetch, and retries once.
+
+**Accepted limit:** a browser `fetch` reports only that it was redirected and where it
+ended, not the hops between. When any content fetch was redirected, the chain cannot be
+established and the extension sends no automatic source for that post. Capturing each hop
+with `webRequest` would lift this; it is not proposed as a task yet.
+
+**Tests:** `src/tests/attribution.spec.ts` (9) for the comparison, the record and the
+filter, and 11 cases in `src/tests/uploadPost.spec.ts` through the background handler: a
+page that is also the media URL, a multi-entry source holding the fetch URL in another
+spelling, a page kept when the media came from elsewhere, an incomplete chain, an earlier
+URL kept after the content URL changed, the URL and token upload paths, and the expired
+token (one restage and retry, a redirected restage, no loop on a second expiry, no restage
+on other errors). The fetch URLs carry a synthetic `key=secret` marker. Mutation checks:
+sending the source unfiltered fails 7 tests; throwing instead of retrying fails 3. All 90
+tests, lint, Prettier, `tsc --noEmit`, the build and `web-ext lint` (0 errors, 12
+warnings, 1 notice, the baseline) pass.
+
+**Not verified:** a Firefox import against the development instance; the instance side of
+the contract, including its own source filtering, is verified there (nekomaru T-017 and
+F002).

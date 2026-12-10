@@ -107,6 +107,12 @@ class FakeInstance {
   getPools = vi.fn(async () => ({ query: "", offset: 0, limit: 1, total: 0, results: [] }));
   createPool = vi.fn(async () => ({}));
   updatePost = vi.fn(async () => ({}));
+  uploadTempFile = vi.fn(
+    async (_url: string, _mode: unknown, onFetch?: (finalUrl: string, redirected: boolean) => void) => {
+      onFetch?.(_url, false);
+      return { token: "restaged-token" };
+    },
+  );
 
   /** A tag stored on the instance, not on the post. */
   storeTag(names: string[], category: string, version = 1) {
@@ -601,7 +607,7 @@ describe("uploading a post with typed tags", () => {
       const info = await upload(scrapedPost(scraped()));
 
       const options = instance.createPost.mock.calls[0][2] as Record<string, unknown>;
-      expect(options).toEqual({ tagTypes: { some_artist: "artist", solo: null } });
+      expect(options).toEqual({ tagTypes: { some_artist: "artist", solo: null }, source: "" });
       expect(instance.getTagCategories).not.toHaveBeenCalled();
       expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
       expect(info.tagImport).toEqual({ created: ["solo"], categorized: ["some_artist"], leftInDefault: ["solo"] });
@@ -614,7 +620,7 @@ describe("uploading a post with typed tags", () => {
 
       const info = await upload(scrapedPost(scraped()));
 
-      expect(instance.createPost.mock.calls[0][2]).toEqual({ withTags: false });
+      expect(instance.createPost.mock.calls[0][2]).toEqual({ withTags: false, source: "" });
       expect(instance.getTagCategories).not.toHaveBeenCalled();
       expect(info.state).toBe("uploaded");
       expect(info.tagImport).toBeUndefined();
@@ -625,7 +631,7 @@ describe("uploading a post with typed tags", () => {
 
       const info = await upload(scrapedPost(scraped()));
 
-      expect(instance.createPost.mock.calls[0][2]).toEqual({});
+      expect(instance.createPost.mock.calls[0][2]).toEqual({ source: "" });
       expect(instance.getTagCategories).toHaveBeenCalled();
       expect(info.updateTagsState).toMatchObject({ total: 1, totalChanged: 1 });
     });
@@ -636,10 +642,122 @@ describe("uploading a post with typed tags", () => {
 
       const info = await upload(scrapedPost(scraped()));
 
-      expect(instance.createPost.mock.calls[0][2]).toEqual({ withTags: false });
+      expect(instance.createPost.mock.calls[0][2]).toEqual({ withTags: false, source: "" });
       expect(instance.getTagCategories).not.toHaveBeenCalled();
       expect(info.state).toBe("uploaded");
       expect(info.tagImportUnknown).toBe(true);
+    });
+  });
+});
+
+describe("sending a post's source (T-008, SEC-001)", () => {
+  const PAGE = "https://booru.example/posts/7";
+  const MEDIA = "https://cdn.example/data/abc.png?key=secret";
+
+  function post(source: string, contentUrl = MEDIA, extra: Partial<ScrapedPostDetails> = {}) {
+    return Object.assign(scrapedPost([]), { source, contentUrl, fetchedUrls: [contentUrl], ...extra });
+  }
+  const sentSource = (call = 0) => (instance.createPost.mock.calls[call][2] as { source: string }).source;
+
+  it("drops the source when the page is also the media URL", async () => {
+    const info = await upload(post(MEDIA));
+
+    expect(info.state).toBe("uploaded");
+    expect(sentSource()).toBe("");
+  });
+
+  it("keeps the other entries of a multi-entry source and drops the fetched one", async () => {
+    await upload(post(`${PAGE}\nHTTPS://CDN.EXAMPLE:443/data/abc.png?key=secret\nhttps://artist.example/`));
+
+    expect(sentSource()).toBe(`${PAGE}\nhttps://artist.example/`);
+  });
+
+  it("keeps the page when the media came from elsewhere", async () => {
+    await upload(post(PAGE));
+
+    expect(sentSource()).toBe(PAGE);
+  });
+
+  it("sends no source when a fetch was redirected through hops it could not see", async () => {
+    await upload(post(PAGE, MEDIA, { fetchChainIncomplete: true }));
+
+    expect(sentSource()).toBe("");
+  });
+
+  it("still drops a URL fetched earlier after the content URL changed", async () => {
+    const original = "https://cdn.example/sample.jpg";
+    await upload(post(`${PAGE}\n${original}`, MEDIA, { fetchedUrls: [original, MEDIA] }));
+
+    expect(sentSource()).toBe(PAGE);
+  });
+
+  it("drops the content URL the server fetches itself when no file was staged", async () => {
+    await upload(post(`${PAGE}\n${MEDIA}`, MEDIA, { fetchedUrls: [] }));
+
+    expect(instance.createPost.mock.calls[0][1]).toBeUndefined();
+    expect(sentSource()).toBe(PAGE);
+  });
+
+  it("sends the staged token and filters by what was fetched for it", async () => {
+    const staged = post(`${PAGE}\n${MEDIA}`);
+    staged.instanceSpecificData = { [site.id]: { contentToken: "staged-token" } } as never;
+
+    await upload(staged);
+
+    expect(instance.createPost.mock.calls[0][1]).toBe("staged-token");
+    expect(sentSource()).toBe(PAGE);
+  });
+
+  describe("when the staged file has expired", () => {
+    const expired = { name: "MissingOrExpiredRequiredFileError", title: "", description: "Expired." };
+    const staged = () => {
+      const p = post(PAGE);
+      p.instanceSpecificData = { [site.id]: { contentToken: "staged-token" } } as never;
+      return p;
+    };
+
+    it("stages the file once more and retries with the new token", async () => {
+      instance.createPost.mockRejectedValueOnce(expired);
+
+      const info = await upload(staged());
+
+      expect(instance.uploadTempFile).toHaveBeenCalledTimes(1);
+      expect(instance.uploadTempFile.mock.calls[0][0]).toBe(MEDIA);
+      expect(instance.createPost).toHaveBeenCalledTimes(2);
+      expect(instance.createPost.mock.calls[1][1]).toBe("restaged-token");
+      expect(sentSource(1)).toBe(PAGE);
+      expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
+    });
+
+    it("sends no source on the retry when the new fetch was redirected", async () => {
+      instance.createPost.mockRejectedValueOnce(expired);
+      instance.uploadTempFile.mockImplementationOnce(async (url, _mode, onFetch) => {
+        onFetch?.("https://elsewhere.example/final.png", true);
+        return { token: "restaged-token" };
+      });
+
+      await upload(staged());
+
+      expect(sentSource(1)).toBe("");
+    });
+
+    it("does not loop when the new file expires too", async () => {
+      instance.createPost.mockRejectedValue(expired);
+
+      const info = await upload(staged());
+
+      expect(instance.uploadTempFile).toHaveBeenCalledTimes(1);
+      expect(instance.createPost).toHaveBeenCalledTimes(2);
+      expect(info.state).toBe("error");
+    });
+
+    it("does not restage on other errors", async () => {
+      instance.createPost.mockRejectedValue({ name: "InvalidPostContentError", title: "", description: "Bad." });
+
+      await upload(staged());
+
+      expect(instance.uploadTempFile).not.toHaveBeenCalled();
+      expect(instance.createPost).toHaveBeenCalledTimes(1);
     });
   });
 });

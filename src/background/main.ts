@@ -1,6 +1,7 @@
 import { encodeTagName, getErrorMessage, getUrl } from "~/utils";
 import { describeCommand, describeError } from "~/logging";
 import { importCapability, readReport, tagTypesOf } from "~/tagImport";
+import { recordFetch, sourceToSend } from "~/attribution";
 import {
   BrowserCommand,
   PostUploadCommandData,
@@ -45,7 +46,7 @@ async function uploadPost(data: PostUploadCommandData) {
     // Create and upload post
     pushInfo();
 
-    const contentToken = data.post.instanceSpecificData[data.selectedSite.id]?.contentToken;
+    let contentToken = data.post.instanceSpecificData[data.selectedSite.id]?.contentToken;
 
     if (!contentToken) {
       // TODO: If donmai URL is the source then we need to do the uploadTempFileFromContent here!
@@ -54,11 +55,26 @@ async function uploadPost(data: PostUploadCommandData) {
 
     // An instance that imports tags categorizes them itself (T-008).
     const capability = await importCapability(szuru);
-    const createdPost = await szuru.createPost(
-      data.post,
-      contentToken,
-      capability == "on" ? { tagTypes: tagTypesOf(data.post.tags) } : capability == "absent" ? {} : { withTags: false },
-    );
+    const tagOptions =
+      capability == "on" ? { tagTypes: tagTypesOf(data.post.tags) } : capability == "absent" ? {} : { withTags: false };
+    // Never send a URL the content was fetched from as the source (see ~/attribution).
+    const send = () =>
+      szuru.createPost(data.post, contentToken, {
+        ...tagOptions,
+        source: sourceToSend(data.post.source, data.post, contentToken ? [] : [data.post.contentUrl]),
+      });
+    let createdPost;
+    try {
+      createdPost = await send();
+    } catch (ex: any) {
+      // A staged file can expire; stage it again once and retry.
+      if (!contentToken || ex?.name != "MissingOrExpiredRequiredFileError") throw ex;
+      const restaged = await szuru.uploadTempFile(data.post.contentUrl, data.post.uploadMode, (finalUrl, redirected) =>
+        recordFetch(data.post, data.post.contentUrl, finalUrl, redirected),
+      );
+      contentToken = restaged.token;
+      createdPost = await send();
+    }
 
     info.state = "uploaded";
     info.instancePostId = createdPost.id;

@@ -96,12 +96,12 @@ export default class SzurubooruApi {
   async createPost(
     post: ScrapedPostDetails,
     contentToken?: string,
-    options: { withTags?: boolean; tagTypes?: Record<string, string | null> } = {},
+    options: { withTags?: boolean; tagTypes?: Record<string, string | null>; source?: string } = {},
   ): Promise<Post & { tagImport?: unknown }> {
     const obj = <any>{
       tags: options.withTags === false ? [] : post.tags.map((x) => x.names[0]),
       safety: post.rating,
-      source: post.source,
+      source: options.source ?? post.source,
       notes: post.notes,
     };
 
@@ -164,13 +164,17 @@ export default class SzurubooruApi {
     return (await this.apiPost("posts/reverse-search", obj)).data;
   }
 
-  async uploadTempFile(contentUrl: string, uploadMode: UploadMode): Promise<TemporaryFileUploadResult> {
+  async uploadTempFile(
+    contentUrl: string,
+    uploadMode: UploadMode,
+    onFetch?: (finalUrl: string, redirected: boolean) => void,
+  ): Promise<TemporaryFileUploadResult> {
     // For some sources we need to download the image to the client and then upload it to szurubooru.
     // We can't just pass the contentUrl because that would trigger the bot/hotlink protection.
 
     if (uploadMode == "content") {
       console.log("Upload from content");
-      return this.uploadTempFileFromContent(contentUrl);
+      return this.uploadTempFileFromContent(contentUrl, onFetch);
     } else {
       console.log("Upload from URL");
       return this.uploadTempFileFromUrl(contentUrl);
@@ -182,8 +186,13 @@ export default class SzurubooruApi {
     return (await this.apiPost("uploads", obj)).data;
   }
 
-  async uploadTempFileFromContent(contentUrl: string): Promise<TemporaryFileUploadResult> {
-    const content = await (await fetch(contentUrl)).blob();
+  async uploadTempFileFromContent(
+    contentUrl: string,
+    onFetch?: (finalUrl: string, redirected: boolean) => void,
+  ): Promise<TemporaryFileUploadResult> {
+    const response = await fetch(contentUrl);
+    onFetch?.(response.url, response.redirected);
+    const content = await response.blob();
 
     const fullUrl = this.apiUrl + "uploads";
 
