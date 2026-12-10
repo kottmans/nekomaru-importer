@@ -4,6 +4,7 @@
  * post's key, which is the same on every scrape of a page.
  */
 import type { InstanceSpecificData, PostUploadInfo, SimpleImageSearchResult } from "~/models";
+import { recordFetch, type FetchRecord } from "~/attribution";
 
 export interface SimilarState {
   state: "searching" | "done" | "error";
@@ -80,17 +81,22 @@ export function snapshot(record: OperationRecord): OperationRecord {
   return JSON.parse(JSON.stringify(record));
 }
 
-interface PostWithData {
+interface PostWithData extends FetchRecord {
   key: string;
   instanceSpecificData: { [instanceId: string]: InstanceSpecificData };
 }
 
-/** Show a record on the popup's posts that have its key. */
+/**
+ * Show a record on the popup's posts that have its key. A staged token comes with every URL
+ * fetched for it, so that a merge using the token can filter its sources (see ~/attribution).
+ */
 export function applyRecord(posts: readonly PostWithData[], record: OperationRecord): void {
   for (const post of posts) {
     if (!post.key || post.key != record.postKey) continue;
     const data = (post.instanceSpecificData[record.instanceId] ??= {});
     if (record.upload) data.uploadState = record.upload;
+    for (const url of record.fetchedUrls ?? []) recordFetch(post, url);
+    if (record.fetchChainIncomplete) post.fetchChainIncomplete = true;
     if (record.contentToken) data.contentToken = record.contentToken;
     if (record.similar) {
       data.similarState = record.similar.state;

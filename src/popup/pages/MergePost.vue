@@ -6,6 +6,7 @@ import { isMobile } from "~/env";
 import { BrowserCommand, PostUpdateCommandData, TagDetails } from "~/models";
 import { cfg, useMergeStore, usePopupStore } from "~/stores";
 import { emptyPost, ensurePostHasContentToken, getUrl } from "~/utils";
+import { mergedSource, sourceToSend } from "~/attribution";
 
 const props = defineProps(["siteId", "postId"]);
 const merge = useMergeStore();
@@ -68,13 +69,20 @@ function removeTagToAdd(tag: TagDetails) {
   }
 }
 
+// The entries appendSources added. They are filtered again when merging, by every URL
+// fetched for the content by then (nekomaru's SEC-001 source rules, importer T-008).
+let appendedSources: string[] = [];
+
 function appendSources() {
+  appendedSources = [];
   if (scrapedPost) {
     const re = /\r?\n/;
     const sources = post.value.source?.split(re) ?? [];
-    for (const source of scrapedPost.source.split(re)) {
-      if (sources.indexOf(source) == -1) {
+    // Never a URL the content was fetched from (see ~/attribution).
+    for (const source of sourceToSend(scrapedPost.source, scrapedPost).split(re)) {
+      if (source && sources.indexOf(source) == -1) {
         sources.push(source);
+        appendedSources.push(source);
       }
     }
     post.value.source = sources.join("\n");
@@ -120,6 +128,15 @@ async function mergeChanges() {
     version: existingPostRo?.version,
   };
 
+  if (imageToKeep.value == "new") {
+    // In practice this should not be needed, because finding similar posts requires the use of content tokens.
+    // So if a similar post is found, it means that a contentToken has already been set.
+    await ensurePostHasContentToken(szuru, scrapedPost, cfg);
+    req.contentToken = scrapedPost.instanceSpecificData[cfg.value.selectedSiteId!].contentToken!;
+  }
+
+  // Staging may have fetched more URLs; none of them is saved as an automatic source.
+  post.value.source = mergedSource(post.value.source, appendedSources, scrapedPost);
   if (post.value.source != existingPostRo.source) {
     req.source = post.value.source;
   }
@@ -137,13 +154,6 @@ async function mergeChanges() {
 
   if (post.value.safety != existingPostRo.safety) {
     req.safety = post.value.safety;
-  }
-
-  if (imageToKeep.value == "new") {
-    // In practice this should not be needed, because finding similar posts requires the use of content tokens.
-    // So if a similar post is found, it means that a contentToken has already been set.
-    await ensurePostHasContentToken(szuru, scrapedPost, cfg);
-    req.contentToken = scrapedPost.instanceSpecificData[cfg.value.selectedSiteId!].contentToken!;
   }
 
   if (!req.safety && !req.source && !(req.contentUrl || req.contentToken) && req.tags === undefined) {
@@ -189,6 +199,7 @@ watch(
       appendSources();
     } else if (existingPostRo) {
       post.value.source = existingPostRo.source;
+      appendedSources = [];
     }
   },
 );

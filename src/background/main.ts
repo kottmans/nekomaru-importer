@@ -61,37 +61,63 @@ browser.webRequest?.onBeforeSendHeaders.addListener(
   extraInfoSpec,
 );
 
+/** A staged file's token with every URL fetched for it, kept together (SEC-001). */
+interface StagedFile {
+  token: string;
+  fetchedUrls: string[];
+  fetchChainIncomplete: boolean;
+}
+
 /**
- * The post's staged content token on this instance, staging it if there is none or `again`
- * is set. Every URL fetched for it is kept with the operation (see ~/attribution).
+ * The staged file the background page keeps for the post on this instance, if any. A token
+ * from anywhere else, such as the popup's copy of the post, is never used: without what was
+ * fetched for it, the post's source could not be filtered.
  */
-async function stagedToken(szuru: SzurubooruApi, post: ScrapedPostDetails, instanceId: string, again = false) {
-  const known = registry.get(instanceId, post.key)?.contentToken ?? post.instanceSpecificData[instanceId]?.contentToken;
-  if (known && !again) return known;
+function keptFile(instanceId: string, postKey: string): StagedFile | undefined {
+  const record = registry.get(instanceId, postKey);
+  if (!record?.contentToken) return undefined;
+  return {
+    token: record.contentToken,
+    fetchedUrls: [...(record.fetchedUrls ?? [])],
+    fetchChainIncomplete: !!record.fetchChainIncomplete,
+  };
+}
+
+/**
+ * The post's staged file on this instance, staging it if none is kept or `again` is set.
+ * Every URL fetched for it, by the browser or by the instance, is kept with its token.
+ */
+async function stagedFile(szuru: SzurubooruApi, post: ScrapedPostDetails, instanceId: string, again = false) {
+  const kept = keptFile(instanceId, post.key);
+  if (kept && !again) return kept;
   if (post.referrer) referrers.set(post.contentUrl, post.referrer);
-  const fetched: { urls: string[]; incomplete: boolean } = { urls: [], incomplete: false };
+  const fetched: { urls: string[]; incomplete: boolean } = { urls: [post.contentUrl], incomplete: false };
   try {
     const result = await szuru.uploadTempFile(post.contentUrl, post.uploadMode, (finalUrl, redirected) => {
-      recordFetch(post, post.contentUrl, finalUrl, redirected);
-      fetched.urls.push(post.contentUrl, finalUrl);
+      fetched.urls.push(finalUrl);
       fetched.incomplete ||= redirected;
     });
-    publish(instanceId, post.key, (r) => {
+    const record = publish(instanceId, post.key, (r) => {
       r.contentToken = result.token;
       r.fetchedUrls = [...new Set([...(r.fetchedUrls ?? []), ...fetched.urls])];
       r.fetchChainIncomplete = r.fetchChainIncomplete || fetched.incomplete || undefined;
     });
-    return result.token;
+    return <StagedFile>{
+      token: result.token,
+      fetchedUrls: [...(record.fetchedUrls ?? [])],
+      fetchChainIncomplete: !!record.fetchChainIncomplete,
+    };
   } finally {
     referrers.delete(post.contentUrl);
   }
 }
 
-/** Add what staging fetched, possibly in an earlier operation, to the post's own record. */
-function mergeFetches(post: ScrapedPostDetails, instanceId: string) {
-  const record = registry.get(instanceId, post.key);
-  for (const url of record?.fetchedUrls ?? []) recordFetch(post, url);
-  if (record?.fetchChainIncomplete) post.fetchChainIncomplete = true;
+/** Add what was fetched for a staged file to the post, which filters its source. */
+function useFile(post: ScrapedPostDetails, file: StagedFile | undefined): string | undefined {
+  if (!file) return undefined;
+  for (const url of file.fetchedUrls) recordFetch(post, url);
+  if (file.fetchChainIncomplete) post.fetchChainIncomplete = true;
+  return file.token;
 }
 
 async function uploadPost(data: PostUploadCommandData) {
@@ -111,11 +137,10 @@ async function uploadPost(data: PostUploadCommandData) {
     pushInfo();
 
     // Content uploads stage the file here, so that closing the popup does not stop them.
-    let contentToken =
-      post.uploadMode == "content"
-        ? await stagedToken(szuru, post, instanceId)
-        : (registry.get(instanceId, post.key)?.contentToken ?? post.instanceSpecificData[instanceId]?.contentToken);
-    mergeFetches(post, instanceId);
+    let contentToken = useFile(
+      post,
+      post.uploadMode == "content" ? await stagedFile(szuru, post, instanceId) : keptFile(instanceId, post.key),
+    );
 
     if (!contentToken) {
       // TODO: If donmai URL is the source then we need to do the uploadTempFileFromContent here!
@@ -139,7 +164,7 @@ async function uploadPost(data: PostUploadCommandData) {
       } catch (ex: any) {
         // A staged file can expire; stage it again once and retry.
         if (!contentToken || ex?.name != "MissingOrExpiredRequiredFileError") throw ex;
-        contentToken = await stagedToken(szuru, post, instanceId, true);
+        contentToken = useFile(post, await stagedFile(szuru, post, instanceId, true));
         createdPost = await send();
       }
     } catch (ex: unknown) {
@@ -267,14 +292,12 @@ async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecor
   const szuru = SzurubooruApi.createFromConfig(data.selectedSite, data.timeouts);
   let record: OperationRecord;
   try {
-    let token = await stagedToken(szuru, post, instanceId);
     let res;
     try {
-      res = await szuru.reverseSearchToken(token);
+      res = await szuru.reverseSearchToken((await stagedFile(szuru, post, instanceId)).token);
     } catch (ex: any) {
       if (ex?.name != "MissingOrExpiredRequiredFileError") throw ex;
-      token = await stagedToken(szuru, post, instanceId, true);
-      res = await szuru.reverseSearchToken(token);
+      res = await szuru.reverseSearchToken((await stagedFile(szuru, post, instanceId, true)).token);
     }
     record = publish(instanceId, post.key, (r) => {
       r.similar = {

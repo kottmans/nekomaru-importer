@@ -82,6 +82,15 @@ describe("showing a record in the popup", () => {
     expect(p.instanceSpecificData.site.genericError).toBeUndefined();
   });
 
+  it("gives the post every URL fetched for a staged token along with the token", () => {
+    const p = Object.assign(post("k"), { fetchedUrls: ["https://cdn/scraped.png"] });
+    applyRecord([p], record({ contentToken: "t", fetchedUrls: ["https://cdn/scraped.png", "https://cdn/final.png"] }));
+    expect(p.fetchedUrls).toEqual(["https://cdn/scraped.png", "https://cdn/final.png"]);
+
+    applyRecord([p], record({ fetchChainIncomplete: true }));
+    expect(p).toMatchObject({ fetchChainIncomplete: true });
+  });
+
   it("shows an exact duplicate found by an upload", () => {
     const p = post("k");
     applyRecord([p], record({ exactPostId: 9 }));

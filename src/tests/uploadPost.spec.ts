@@ -816,28 +816,80 @@ describe("sending a post's source (T-008, SEC-001)", () => {
     expect(sentSource()).toBe(PAGE);
   });
 
+  /** Stage the post's file in the background page, as Find Similar does, and forget the calls. */
+  async function stageInBackground(p: ScrapedPostDetails, fetched: string[] = [p.contentUrl]) {
+    instance.uploadTempFile.mockImplementationOnce(async (_url, _mode, onFetch) => {
+      for (const url of fetched) onFetch?.(url, false);
+      return { token: "staged-token" };
+    });
+    await ext.listener?.(new BrowserCommand("find_similar", new FindSimilarCommandData(p, site)));
+    instance.uploadTempFile.mockClear();
+    instance.reverseSearchToken.mockClear();
+  }
+
   it("sends the staged token and filters by what was fetched for it", async () => {
-    const staged = post(`${PAGE}\n${MEDIA}`);
-    staged.instanceSpecificData = { [site.id]: { contentToken: "staged-token" } } as never;
+    const final = "https://cdn.example/final.png";
+    const staged = post(`${PAGE}\n${MEDIA}\n${final}`, MEDIA, { fetchedUrls: [] });
+    await stageInBackground(staged, [MEDIA, final]);
 
     await upload(staged);
 
+    expect(instance.uploadTempFile).not.toHaveBeenCalled();
     expect(instance.createPost.mock.calls[0][1]).toBe("staged-token");
     expect(sentSource()).toBe(PAGE);
   });
 
+  describe("never reusing a token without what was fetched for it", () => {
+    const popupToken = (p: ScrapedPostDetails) => {
+      p.instanceSpecificData = { [site.id]: { contentToken: "popup-token" } } as never;
+      return p;
+    };
+
+    it("stages content again instead of using the popup's token", async () => {
+      const p = popupToken(post(`${PAGE}\n${MEDIA}`, MEDIA, { fetchedUrls: [], uploadMode: "content" }));
+
+      await upload(p);
+
+      expect(instance.uploadTempFile).toHaveBeenCalledTimes(1);
+      expect(instance.createPost.mock.calls[0][1]).toBe("restaged-token");
+      expect(sentSource()).toBe(PAGE);
+    });
+
+    it("lets the instance fetch the URL instead of using the popup's token", async () => {
+      const p = popupToken(post(`${PAGE}\n${MEDIA}`, MEDIA, { fetchedUrls: [] }));
+
+      await upload(p);
+
+      expect(instance.uploadTempFile).not.toHaveBeenCalled();
+      expect(instance.createPost.mock.calls[0][1]).toBeUndefined();
+      expect(sentSource()).toBe(PAGE);
+    });
+
+    it("counts the URL the instance fetched when it staged the file itself", async () => {
+      const p = post(`${PAGE}\n${MEDIA}`, MEDIA, { fetchedUrls: [] });
+      // Staging from a URL: the instance fetches it, and the extension sees no response.
+      await stageInBackground(p, []);
+
+      await upload(p);
+
+      expect(instance.createPost.mock.calls[0][1]).toBe("staged-token");
+      expect(sentSource()).toBe(PAGE);
+    });
+  });
+
   describe("when the staged file has expired", () => {
     const expired = { name: "MissingOrExpiredRequiredFileError", title: "", description: "Expired." };
-    const staged = () => {
+    const staged = async () => {
       const p = post(PAGE);
-      p.instanceSpecificData = { [site.id]: { contentToken: "staged-token" } } as never;
+      await stageInBackground(p);
       return p;
     };
 
     it("stages the file once more and retries with the new token", async () => {
+      const p = await staged();
       instance.createPost.mockRejectedValueOnce(expired);
 
-      const info = await upload(staged());
+      const info = await upload(p);
 
       expect(instance.uploadTempFile).toHaveBeenCalledTimes(1);
       expect(instance.uploadTempFile.mock.calls[0][0]).toBe(MEDIA);
@@ -848,21 +900,23 @@ describe("sending a post's source (T-008, SEC-001)", () => {
     });
 
     it("sends no source on the retry when the new fetch was redirected", async () => {
+      const p = await staged();
       instance.createPost.mockRejectedValueOnce(expired);
       instance.uploadTempFile.mockImplementationOnce(async (url, _mode, onFetch) => {
         onFetch?.("https://elsewhere.example/final.png", true);
         return { token: "restaged-token" };
       });
 
-      await upload(staged());
+      await upload(p);
 
       expect(sentSource(1)).toBe("");
     });
 
     it("does not loop when the new file expires too", async () => {
+      const p = await staged();
       instance.createPost.mockRejectedValue(expired);
 
-      const info = await upload(staged());
+      const info = await upload(p);
 
       expect(instance.uploadTempFile).toHaveBeenCalledTimes(1);
       expect(instance.createPost).toHaveBeenCalledTimes(2);
@@ -870,9 +924,10 @@ describe("sending a post's source (T-008, SEC-001)", () => {
     });
 
     it("does not restage on other errors", async () => {
+      const p = await staged();
       instance.createPost.mockRejectedValue({ name: "InvalidPostContentError", title: "", description: "Bad." });
 
-      await upload(staged());
+      await upload(p);
 
       expect(instance.uploadTempFile).not.toHaveBeenCalled();
       expect(instance.createPost).toHaveBeenCalledTimes(1);

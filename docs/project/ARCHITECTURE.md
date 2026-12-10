@@ -53,9 +53,11 @@ pinned in `package.json`.
    while the popup was closed.
 3. On Import, the popup sends `upload_post` to the background page. The background page
    stages the content when the post is in "content" mode and has no token yet, fetching
-   the media itself with the post's `Referer` (a staged token from an earlier Find Similar
-   is reused), then creates the post with `POST /posts`, sending `contentToken` or else
-   `contentUrl`, which makes the instance download the media itself.
+   the media itself with the post's `Referer`. A staged token that its registry keeps from
+   an earlier Find Similar is reused, together with every URL fetched for it; a token
+   known only to the popup is never used. It then creates the post with `POST /posts`,
+   sending `contentToken` or else `contentUrl`, which makes the instance download the
+   media itself. The source sent leaves out every fetched URL (T-008).
 4. It then gives new tags their category from the source site when the instance lacks tag
    import (T-007, T-008), adds the post to each pool, each failure shown as a warning that
    leaves the post uploaded, and optionally shows a notification.
@@ -67,6 +69,10 @@ if needed (in "url" mode by asking the instance to download it, `POST /uploads` 
 `contentUrl`; in "content" mode by fetching and sending the bytes), calls
 `POST /posts/reverse-search` with the token, and keeps the result in the registry, so that
 it survives the popup closing. A finished search is not repeated.
+
+**Merge.** When a post is already on the instance, the popup's merge editor updates it.
+Its automatically appended sources pass the same filter, again at merge time by every URL
+fetched by then; sources already on the post or typed by the user are kept (T-008).
 
 **Deadlines.** Instance requests time out after 30 seconds, the reverse search after 120,
 staging and post creation after 300, the source-site fetch after 120 (stored settings
@@ -86,8 +92,9 @@ Decided in [DEC-007](DECISIONS.md#dec-007) to fix the causes in §4; implemented
 
 **Operations live in the background page.** The background page keeps a registry of
 operations, one record per instance and post: the upload's state (as `PostUploadInfo`
-today), the Find Similar state and result, the staged content token, and the exact
-duplicate's post ID. A post is identified by a key made when it is scraped, from its page
+today), the Find Similar state and result, the staged content token with every URL fetched for
+it, and the exact duplicate's post ID. The token and its fetched URLs are kept and given
+out together; a token is reused only from this record. A post is identified by a key made when it is scraped, from its page
 URL and its scraped content URL, so a popup that scrapes the same page again finds the same
 records; the random `ScrapedPostDetails.id` is no longer used for matching. The registry
 is in memory (Firefox keeps an MV2 background page loaded) and bounded: the 200 most

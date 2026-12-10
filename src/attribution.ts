@@ -47,3 +47,17 @@ export function sourceToSend(source: string | undefined, record: FetchRecord, ex
     .filter((entry) => entry && !fetched.has(comparableUrl(entry) ?? ""))
     .join("\n");
 }
+
+/**
+ * A merge's source: the edited source less every automatically added entry that is a fetched
+ * URL. `automatic` holds the entries the merge added on its own; entries already on the post
+ * and entries the user typed are kept as they are.
+ */
+export function mergedSource(edited: string | undefined, automatic: readonly string[], record: FetchRecord): string {
+  const added = new Set(automatic.map((entry) => entry.trim()).filter(Boolean));
+  const allowed = new Set(sourceToSend([...added].join("\n"), record).split("\n"));
+  return (edited ?? "")
+    .split(/\r?\n/)
+    .filter((entry) => !added.has(entry.trim()) || allowed.has(entry.trim()))
+    .join("\n");
+}

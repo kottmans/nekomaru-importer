@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparableUrl, recordFetch, sourceToSend } from "~/attribution";
+import { comparableUrl, mergedSource, recordFetch, sourceToSend } from "~/attribution";
 
 describe("comparing URLs", () => {
   it("lowercases the scheme and host, drops the default port and the fragment", () => {
@@ -58,5 +58,28 @@ describe("the source to send", () => {
         ["https://B.example/2"],
       ),
     ).toBe("https://page.example/");
+  });
+});
+
+describe("a merge's source", () => {
+  const PAGE = "https://booru.example/posts/7";
+  const MEDIA = "https://cdn.example/a.png?key=secret";
+
+  it("drops an automatically added entry that was fetched, in any spelling", () => {
+    const edited = `https://old.example/\n${PAGE}\nHTTPS://CDN.EXAMPLE:443/a.png?key=secret`;
+    expect(mergedSource(edited, [PAGE, "HTTPS://CDN.EXAMPLE:443/a.png?key=secret"], { fetchedUrls: [MEDIA] })).toBe(
+      `https://old.example/\n${PAGE}`,
+    );
+  });
+
+  it("keeps entries that were not added automatically, fetched or not", () => {
+    const edited = `${MEDIA}\nhttps://typed.example/`;
+    expect(mergedSource(edited, [], { fetchedUrls: [MEDIA] })).toBe(edited);
+  });
+
+  it("drops every automatic entry when the fetch chain is incomplete", () => {
+    expect(mergedSource(`https://old.example/\n${PAGE}`, [PAGE], { fetchChainIncomplete: true })).toBe(
+      "https://old.example/",
+    );
   });
 });

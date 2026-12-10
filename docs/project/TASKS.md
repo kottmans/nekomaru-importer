@@ -23,7 +23,7 @@ No open task: T-005, T-010 and T-011 are complete and await the combined review.
 
 ## T-008 — Use the instance's tag import when it offers one
 
-**Status:** Implemented; review deferred to the maintainer's combined review
+**Status:** Review round 1 corrections made; awaiting re-review
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-007; nekomaru T-017 (the instance's rules, setting and additive API)
@@ -132,3 +132,35 @@ against the development instance with tag import on: an artist-typed tag landed 
 source when the image came from elsewhere, and a page whose URL is the image saved no
 source. The instance side of the contract, including its own source filtering, is verified
 there too (nekomaru T-017 and F002).
+
+### Review round 1 corrections — 2026-12-10
+
+[T-008-F001](reviews/T-008.md#round-1) found two paths that could still save a fetched
+URL as a source:
+
+- **Merge.** Its Append source option, on by default, appended the scraped sources
+  unfiltered, also when keeping the post's current content. `MergePost.vue` now appends
+  only what `sourceToSend` keeps. At merge time, once staging has fetched what it needs,
+  `mergedSource` filters those appended entries again by every fetched URL. Entries
+  already on the post and entries the user typed are kept. The popup now receives a
+  staged token together with every URL fetched for it (`applyRecord`), so the merge
+  filters by what the background page fetched as well.
+- **Token reuse without provenance.** The background page reused a token from the popup's
+  copy of the post when its own record was gone, with nothing fetched recorded for it. It
+  now reuses only a token its registry keeps. That record holds the token, the fetched
+  URLs and the incomplete-chain flag together (`keptFile`, `stagedFile`). Otherwise it
+  stages again, or lets the instance fetch the URL. Staging from a URL also counts the
+  URL the instance fetched.
+
+**Tests:**
+- `src/tests/mergePost.spec.ts` (5) mounts the merge editor. It covers a fetched media
+  URL, a URL that only background staging fetched (current content kept), a URL first
+  fetched by the merge's own staging, sources the user typed, and an incomplete chain.
+- `src/tests/uploadPost.spec.ts` gains 3 cases for a popup token without provenance and
+  a URL staging; the token and expiry cases now stage in the background first.
+- Unit tests: `mergedSource` (3) in `src/tests/attribution.spec.ts`, provenance in
+  `applyRecord` (1) in `src/tests/operations.spec.ts`.
+
+**Mutation checks:** the previous merge editor fails 4 of the 5 merge tests, and not
+copying provenance in `applyRecord` fails 1. The previous background page fails the 3
+new upload cases.
