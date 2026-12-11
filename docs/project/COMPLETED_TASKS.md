@@ -1138,6 +1138,8 @@ stay open as non-blocking, and are tracked as [T-015](TASKS.md#t-015):
 The adjacent findings above, the scrape dump and the notification's address, are
 [T-016](TASKS.md#t-016).
 
+Pushed with the maintainer's approval on 2026-12-11 (`81c82de`).
+
 ---
 
 <a id="t-012"></a>
@@ -1240,6 +1242,8 @@ the fetch chain was incomplete. [DEC-009](DECISIONS.md#dec-009-amendment-2) and
 The independent review approved the design in round 3
 ([record](reviews/T-012.md#round-3)): T-012-F001 and T-012-F002 are resolved. Its
 implementation is [T-013](TASKS.md#t-013).
+
+Pushed with the maintainer's approval on 2026-12-11 (`81c82de`).
 
 ---
 
@@ -1564,3 +1568,5 @@ accepted under the maintainer's delegation, without a further independent review
 
 **Accepted limit:** clearing the history while an import runs removes its start, so a
 restart during that import shows no outcome for it (ARCHITECTURE §3b).
+
+Pushed with the maintainer's approval on 2026-12-11 (`81c82de`).

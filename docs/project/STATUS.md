@@ -1,9 +1,9 @@
 # Project Status — Nekomaru Importer
 
-**Current phase:** Phase 4 — Operation history and import improvements (DEC-008): exit criteria met on 2026-12-11, committed locally and waiting for the maintainer's approval to push; Phase 2 complete; Phase 5 follows
+**Current phase:** Phase 4 — Operation history and import improvements (DEC-008): exit criteria met and pushed on 2026-12-11 (`81c82de`, CI passing); Phase 2 complete; Phase 5 follows
 **Overall state:** Phase 2 complete in the repository: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox, and the combined review approved every task with no open blocking finding (T-006-F002 verified); pushed up to `51dfe58` on 2026-12-10, CI passing
 **Last updated:** 2026-12-11
-**Last verified against repository:** 2026-12-10 (`main` and `origin/main` at `51dfe58`)
+**Last verified against repository:** 2026-12-11 (`origin/main` at `81c82de`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -15,9 +15,12 @@
 
 ## In progress
 
-- [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016), defined 2026-12-11 from T-014's
-  review: T-014's two open limits, and addresses kept out of the console and
-  notifications. Both Ready, before the signed release.
+- Built on 2026-12-11, committed locally, not pushed; waiting for review together with
+  nekomaru's T-034 to T-036:
+  - [T-015](TASKS.md#t-015): a refused HEAD request keeps the address asked for, and a
+    chosen image's key can no longer equal a scraped one;
+  - [T-016](TASKS.md#t-016): no scraped, content or fetched address in the console or the
+    upload notification, the scraper library's own dump included.
 
 ## Completed
 
@@ -62,7 +65,7 @@
   restart and an add-on reload, which the user can read and clear; Check and retry looks
   for the post by its file, then by its source, before uploading again. Approved in round
   4 ([record](reviews/T-013.md)); its last non-blocking finding was corrected and accepted
-  under the maintainer's delegation. Committed locally, not pushed.
+  under the maintainer's delegation. Pushed with the maintainer's approval (`81c82de`).
 - **Phase 4 exit criteria met** (2026-12-11):
   - REQ-023 to REQ-027 met and verified in Firefox against the development instance:
     the harness's 25 checks, among them `choose-image`, `reload-during-import-then-retry`,
@@ -75,18 +78,17 @@
 - [T-012](COMPLETED_TASKS.md#t-012) — the design of the persistent history and safe
   retry ([ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design),
   [DEC-009](DECISIONS.md#dec-009) and its two amendments). Approved in round 3
-  ([record](reviews/T-012.md)). Committed locally, not pushed.
+  ([record](reviews/T-012.md)). Pushed with the maintainer's approval (`81c82de`).
 - [T-014](COMPLETED_TASKS.md#t-014) — the user can choose the image to import from the
   page's images; a chosen image gets its own key, and a staged file is reused only for the
   address it was staged from. Approved in round 2, the final pass
-  ([record](reviews/T-014.md)); two non-blocking limits are T-015. Committed locally, not
-  pushed.
+  ([record](reviews/T-014.md)); two non-blocking limits are T-015. Pushed with the
+  maintainer's approval (`81c82de`).
 
 ## Next
 
-1. The push of Phase 4, after the maintainer's approval.
-2. [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016), before the signed release.
-3. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
+1. The review of [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016).
+2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
 
