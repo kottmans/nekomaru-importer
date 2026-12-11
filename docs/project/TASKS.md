@@ -37,7 +37,7 @@ T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
 
 ## T-015 — Close T-014's review limits
 
-**Status:** In Review (built 2026-12-11)
+**Status:** In Review (built 2026-12-11; corrected after review round 1)
 **Owner:** Implementer
 **Phase:** 4 (follow-up of T-014)
 **Depends on:** T-014
@@ -71,7 +71,7 @@ T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
   (`postKeyOf`, unchanged, so stored history keeps matching) starts with its page's
   address, which holds no NUL, or with the line break after an empty one.
 - **Tests:** `src/tests/source.spec.ts`: a successful answer is followed; a redirected 405
-  and 501 keep the requested address; an answer without one keeps it. 
+  and 501 keep the requested address; an answer without one keeps it.
   `src/tests/imageChoice.spec.ts`: no scraped key equals a chosen key for titles ending in
   the old marker, JSON, a NUL or nothing, with or without a page; distinct chosen images
   keep distinct keys.
@@ -80,6 +80,28 @@ T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
 - **Results:** 288 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass;
   web-ext lint 0 errors, 12 warnings, 1 notice, as at the baseline. Firefox harness: 26
   checks passed, `choose-image` included.
+
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-015.md#round-1) found that the key change lost the outcome of an
+image chosen before it ([T-015-F001](reviews/T-015.md#t-015-f001)): the history holds it
+under the earlier key, and choosing the same image again looked only under the new one, so
+an unknown outcome could be offered a normal import.
+
+- `legacyChosenKeyOf` gives a chosen key's earlier form. When no live record and no stored
+  entry exist under the new key, `get_operations` looks under the earlier one.
+- An import found there is restored only as an unknown outcome, whatever it said, with
+  the message "An earlier version of the add-on recorded an import of this image; its
+  outcome is not certain." Import then becomes Check and retry, which looks for the post
+  first. No post ID or token is taken from it, because the earlier form could coincide
+  with a scraped key. A search found there is not restored; it runs again.
+- **Tests:** an earlier entry that said "uploaded" comes back as unknown, without a post
+  ID; an earlier search does not come back; `legacyChosenKeyOf` answers only for a
+  chosen key. Without the lookup, the first fails.
+- A trailing space in the record above is removed.
+- **Results:** 290 unit tests passed. eslint, prettier (source and harness), `tsc --noEmit` and the
+  build pass, `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as
+  at the baseline. Firefox harness against the development instance: 26 checks passed.
 
 <a id="t-016"></a>
 

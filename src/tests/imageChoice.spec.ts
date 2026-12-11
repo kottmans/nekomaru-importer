@@ -10,7 +10,7 @@ import {
   useScrapedImage,
   type RestorablePost,
 } from "~/imageChoice";
-import { chosenKeyOf, postKeyOf, type OperationRecord } from "~/operations";
+import { chosenKeyOf, legacyChosenKeyOf, postKeyOf, type OperationRecord } from "~/operations";
 import { sourceToSend } from "~/attribution";
 
 const PAGE = "https://booru.example/posts/7";
@@ -181,6 +181,13 @@ describe("choosing another image (T-014)", () => {
     }
     // Different images, pages or titles keep different chosen keys.
     expect(chosenKeyOf(PAGE, CHOSEN, "a\nb")).not.toBe(chosenKeyOf(PAGE, `${CHOSEN}\na`, "b"));
+  });
+
+  it("finds a chosen image's key from before T-015, and only for a chosen key", () => {
+    expect(legacyChosenKeyOf(chosenKeyOf(PAGE, CHOSEN, "n"))).toBe([PAGE, CHOSEN, "n", "chosen"].join("\n"));
+    expect(legacyChosenKeyOf(postKeyOf(PAGE, CHOSEN, "n"))).toBeUndefined();
+    expect(legacyChosenKeyOf("\u0000not json")).toBeUndefined();
+    expect(legacyChosenKeyOf('\u0000{"mode":"other","pageUrl":"a","contentUrl":"b","name":"c"}')).toBeUndefined();
   });
 
   it("choosing the page's own image is going back to it", () => {

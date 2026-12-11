@@ -58,6 +58,23 @@ export function chosenKeyOf(pageUrl: string, contentUrl: string, name: string): 
   return "\u0000" + JSON.stringify({ mode: "chosen", pageUrl, contentUrl, name });
 }
 
+/**
+ * The key the same chosen image had before T-015, or undefined for any other key. The
+ * history may hold an outcome under it from an earlier version of the add-on. That form
+ * could coincide with a scraped key, so what it holds is never taken as certain.
+ */
+export function legacyChosenKeyOf(key: string): string | undefined {
+  if (!key.startsWith("\u0000")) return undefined;
+  try {
+    const value = JSON.parse(key.slice(1));
+    const parts = [value?.pageUrl, value?.contentUrl, value?.name];
+    if (value?.mode != "chosen" || !parts.every((part) => typeof part == "string")) return undefined;
+    return [...parts, "chosen"].join("\n");
+  } catch {
+    return undefined;
+  }
+}
+
 export class OperationRegistry {
   private readonly records = new Map<string, OperationRecord>();
   private lastRevision = 0;

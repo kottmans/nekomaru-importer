@@ -16,7 +16,7 @@ import {
   ScrapedPostDetails,
   SimpleSimilarPost,
 } from "~/models";
-import { OperationRecord, OperationRegistry, snapshot } from "~/operations";
+import { OperationRecord, OperationRegistry, legacyChosenKeyOf, snapshot } from "~/operations";
 import {
   HistoryStore,
   entryFromRecord,
@@ -215,10 +215,36 @@ async function operationsFor(instanceIds: string[], postKeys: string[]): Promise
       if (live.some((r) => r.instanceId == instanceId && r.postKey == postKey)) continue;
       // A history that cannot be read adds nothing; the popup still gets the live records.
       const entry = await history.get(await entryId(instanceId, postKey)).catch(() => undefined);
-      if (entry) stored.push(recordFromEntry(entry, postKey));
+      if (entry) {
+        stored.push(recordFromEntry(entry, postKey));
+        continue;
+      }
+      // An image chosen before T-015 has its outcome under its earlier key (T-015-F001).
+      const legacy = legacyChosenKeyOf(postKey);
+      const earlier = legacy ? await history.get(await entryId(instanceId, legacy)).catch(() => undefined) : undefined;
+      if (earlier?.kind == "import") stored.push(uncertainRecord(earlier, postKey));
     }
   }
   return [...live, ...stored];
+}
+
+/** Said for an import an earlier version of the add-on recorded under another key. */
+export const EARLIER_VERSION_MESSAGE =
+  "An earlier version of the add-on recorded an import of this image; its outcome is not certain.";
+
+/**
+ * A record for an import found under an image's earlier key: whatever it said, the outcome
+ * is unknown, so that importing again checks for the post first (Check and retry). No post
+ * ID is taken from it, and it carries no token.
+ */
+function uncertainRecord(entry: HistoryEntry, postKey: string): OperationRecord {
+  return {
+    instanceId: entry.instanceId,
+    postKey,
+    updatedAt: entry.updatedAt,
+    revision: entry.revision,
+    upload: { state: "unknown", error: EARLIER_VERSION_MESSAGE },
+  };
 }
 
 /** Referrers of content fetches made here, by the ID in each fetch's marker (~/referrer). */

@@ -83,7 +83,9 @@ Choosing an image:
   the page reader gave before the popup replaced it with a redirect target or a preferred
   address. Since T-015 the two forms cannot meet whatever the title: a chosen key is a
   structure with an explicit mode after a NUL character, and a scraped key starts with
-  its page's address. `scrapedKey` keeps the scrape's key;
+  its page's address. An import stored under a chosen image's earlier key comes back
+  only as an unknown outcome, so that importing again checks first. `scrapedKey` keeps
+  the scrape's key;
 - reads the address's details with the popup's HEAD request. A failure is shown as
   "Couldn't load the image at this address: … Check the address, or choose another
   image." The import can still be tried. The popup's log says the address changed, never

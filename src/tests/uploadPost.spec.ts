@@ -1775,6 +1775,46 @@ describe("history in extension storage (T-013)", () => {
     await vi.waitFor(() => expect(entries()).toHaveLength(0));
   });
 
+  it("restores an image chosen before T-015 as an outcome to check, never as certain (T-015-F001)", async () => {
+    const PAGE = "https://danbooru.donmai.us/posts/3";
+    const CHOSEN = "https://cdn.example/original.png";
+    const name = "[danbooru] Post 3";
+    const stored = (key: string, state: string, kind = "import") =>
+      entryId(site.id, key).then((id) => ({
+        v: 2,
+        id,
+        instanceId: site.id,
+        kind,
+        site: "danbooru",
+        pageUrl: PAGE,
+        state,
+        postId: 5,
+        startedAt: Date.now(),
+        updatedAt: Date.now(),
+        revision: 1,
+      }));
+    const legacy = [PAGE, CHOSEN, name, "chosen"].join("\n");
+    const other = [PAGE, "https://cdn.example/other.png", name, "chosen"].join("\n");
+    ext.stored[HISTORY_KEY] = [await stored(legacy, "uploaded"), await stored(other, "done", "search")];
+    await restart();
+
+    const [record] = await send(
+      "get_operations",
+      new GetOperationsCommandData([site.id], [chosenKeyOf(PAGE, CHOSEN, name)]),
+    );
+    expect(record).toMatchObject({ postKey: chosenKeyOf(PAGE, CHOSEN, name), upload: { state: "unknown" } });
+    expect(record.upload).not.toHaveProperty("instancePostId");
+    expect(record).not.toHaveProperty("exactPostId");
+    expect(record).not.toHaveProperty("contentToken");
+    // A search under an earlier key is not restored; it can simply run again.
+    expect(
+      await send(
+        "get_operations",
+        new GetOperationsCommandData([site.id], [chosenKeyOf(PAGE, "https://cdn.example/other.png", name)]),
+      ),
+    ).toEqual([]);
+  });
+
   it("keeps the page image's stored outcome next to a live record of a chosen image (T-013-F006)", async () => {
     const PAGE = `https://source.example/post/${Math.random()}`;
     const post = Object.assign(scrapedPost([]), {
