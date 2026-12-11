@@ -195,6 +195,94 @@ outcome.
   these 3, and two checks for secrets: the console and the stored history. So the Phase 2
   checks still pass.
 
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-013.md#round-1) found six issues. The design is amended with
+T-012's ([DEC-009](DECISIONS.md#dec-009-amendment-1),
+[ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design)).
+
+**[T-013-F001](reviews/T-013.md#t-013-f001), sensitive data in the history (Critical).**
+`src/history.ts` now builds an entry (`v: 2`) only from checked values:
+- hashes, an instance ID of plain characters, states from their lists, post IDs that are
+  positive safe integers, finite distances and times;
+- `site`, a name from the page readers' list (`SITES`), taken from the post's name;
+- `pageUrl`, only for a page a named engine read, never when it is an address the
+  content was fetched from (content, preferred, chosen, or reached by the popup or by
+  staging), and rebuilt from parts that pass a narrow grammar (`storableLink`, `pageLink`);
+- `notes`, from a fixed list, with the extension's own text (`NOTE_TEXT`).
+
+Titles and error and warning texts are no longer stored; `safeDescription` and
+`safePageUrl` are gone. `put` stores the entry read back, and `readEntry` builds a new
+entry from checked values, so nothing nested survives. When storage holds anything other
+than exactly the entries read, it is rewritten as soon as it is loaded; an entry of the
+first form keeps only its outcome.
+
+**[T-013-F002](reviews/T-013.md#t-013-f002), creation before the marker.** `uploadPost`
+waits for the `uploading` entry to be in storage before staging or creating. `update`
+returns the write's promise, and `HistoryStore.put` now rejects when storage fails, while
+the queue goes on. When the start cannot be stored, the import ends with "The import was
+not started, because the history could not be saved…" and nothing is sent.
+
+**[T-013-F003](reviews/T-013.md#t-013-f003), a failed source search erased a match.**
+Each address is searched in its own `try`. `SourceCheck` keeps every post found and the
+first failure, and `retryDecision` asks whenever posts were found, noting the failure.
+It takes only valid post IDs.
+
+**[T-013-F004](reviews/T-013.md#t-013-f004), a fetched address in a search query
+(Critical).** The candidates are now the page and the source run through `sourceToSend`
+with every address fetched for the content, including what the retry's own staging
+reached (`useFile` is applied before the search). `sourcesToCheck` takes only that list.
+When no address may be searched, the source counts as not fully checked: the upload
+note, and the question, say so.
+
+**[T-013-F005](reviews/T-013.md#t-013-f005), deletion that failed silently or was undone.**
+- One queue (`inHistoryOrder`) orders every history change of the background page:
+  records' entries, clearing, removals, and the reading of `get_history`.
+- `clear` keeps its entries until storage confirms, and rejects otherwise; the History
+  page says the entries are still kept.
+- `remember` reads the instance list before writing and writes nothing for an instance no
+  longer listed, so an import that ends after its instance was removed leaves no entry.
+- The background page's start removes the entries of instances removed while it was not
+  running.
+- The instance list counts only when every row has an ID.
+
+**[T-013-F006](reviews/T-013.md#t-013-f006), a live chosen image hid the stored outcome.**
+`get_operations` falls back to the stored entry for every key without a live record of
+its own. A chosen image's record, found through `scrapedKey`, no longer stands in for it.
+
+**Tests.**
+- `src/tests/history.spec.ts` (44, rewritten): the site list, the link grammar and its
+  provenance rule, a hostile failure (title, page, error text), an answer with objects
+  where IDs belong, tampered and first-form entries read back, storage rewritten when it
+  differs and not when it does not, a failed clear and a failed write.
+- `src/tests/retry.spec.ts` (8): a match kept across a failed search; invalid IDs dropped;
+  candidates only from the given list.
+- `src/tests/uploadPost.spec.ts`, through the background page with a fake storage:
+  - the REQ-025 check now also covers a fallback title, a path secret, the media host, the
+    instance's texts and a malformed successful answer, on the raw storage;
+  - the start is in storage before staging or creation (writes held open);
+  - an import whose start cannot be written does not start;
+  - a failed clear is reported and keeps the entries;
+  - a malformed instance list removes nothing;
+  - nothing is written for an instance removed during its import;
+  - the start removes a removed instance's entries;
+  - a stored original outcome is returned next to a live chosen record;
+  - a match kept when a later source search fails;
+  - no fetched address searched for, staging's redirect included;
+  - an upload with its note when no address may be searched.
+- **Mutation check:** each correction was undone in turn. Every one makes at least one
+  test fail: the start written without waiting (8 tests), one `try` for all searches
+  (1), the raw page as a candidate (2), no instance check on write (1), a swallowed
+  clear failure (1), a lenient instance list (1), the chosen record standing in (1), no
+  rewrite on load (3).
+- **Results:** 265 unit tests passed. eslint (one warning, as at the baseline),
+  prettier, `tsc --noEmit` and the build pass.
+- **Firefox harness** (against the development instance, 2026-12-11): 25 checks passed,
+  none failed. The stored-history checks now also fail on any field outside the entry's
+  list and on a media file address, and found none. The popup helper waits up to 30
+  seconds for the post list, since the first full run once read it too early just after
+  Firefox restarted; that scenario passed on its own and in the next full run.
+
 
 <a id="t-014"></a>
 

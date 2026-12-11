@@ -21,7 +21,10 @@
     amended after review round 1 (2026-12-11);
   - [T-014](TASKS.md#t-014), choosing the image (2026-12-11), with its review round 1
     corrections (2026-12-11);
-  - [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11).
+  - [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11), with its
+    review round 1 corrections (2026-12-11).
+  - **Review round 1** (2026-12-11) requested changes to all three; the corrections wait
+    for round 2.
   - **Firefox harness:** it passes all 25 checks, 23 scenarios and two secret checks,
     among them the new `choose-image`, `reload-during-import-then-retry`,
     `restart-keeps-history` and `history-clear`.

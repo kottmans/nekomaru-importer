@@ -65,73 +65,123 @@ const history = new HistoryStore(
 );
 history.load();
 
-/** The instances the options list, from the stored configuration (a JSON text). */
+/**
+ * The instances the options list, from the stored configuration (a JSON text), or
+ * undefined when it cannot be read as such. A list with any row lacking an ID is not
+ * read at all, so that a malformed row is never taken for a removed instance.
+ */
 function configuredInstanceIds(config: unknown): string[] | undefined {
   try {
     const value = typeof config == "string" ? JSON.parse(config) : config;
     const sites = value?.sites;
     if (!Array.isArray(sites)) return undefined;
-    return sites.map((site: { id?: unknown }) => site?.id).filter((id): id is string => typeof id == "string");
+    const ids: unknown[] = sites.map((site: { id?: unknown }) => site?.id);
+    return ids.every((id): id is string => typeof id == "string" && id.length > 0) ? (ids as string[]) : undefined;
   } catch {
     return undefined;
   }
 }
 
+/** The instances the options list now, or undefined when that cannot be read. */
+async function currentInstanceIds(): Promise<string[] | undefined> {
+  try {
+    return configuredInstanceIds((await browser.storage?.local?.get("config"))?.config);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Every change the background page makes to the history, one at a time and in order:
+ * records' entries, clearing and the removal of an instance's entries. So a clear or a
+ * removal is never undone by an entry computed before it.
+ */
+let historyWork: Promise<unknown> = Promise.resolve();
+function inHistoryOrder<T>(work: () => Promise<T>): Promise<T> {
+  const result = historyWork.then(work);
+  historyWork = result.catch(() => undefined);
+  return result;
+}
+
+/** Remove the entries of instances the options no longer list, when the list can be read. */
+const forgetRemovedInstances = (ids?: string[]) =>
+  inHistoryOrder(async () => {
+    const listed = ids ?? (await currentInstanceIds());
+    if (listed) await history.keepInstances(listed);
+  });
+
+// An instance removed while the background page was not running loses its history too.
+forgetRemovedInstances().catch((ex) => console.error(`Couldn't keep the history: ${describeError(ex)}`));
+
 // Removing an instance in the options removes its history.
 browser.storage?.onChanged?.addListener((changes, area) => {
   if (area != "local" || !changes.config) return;
   const ids = configuredInstanceIds(changes.config.newValue);
-  if (ids) history.keepInstances(ids);
+  if (ids) forgetRemovedInstances(ids).catch((ex) => console.error(`Couldn't keep the history: ${describeError(ex)}`));
 });
 
-type PublishedPost = Pick<ScrapedPostDetails, "key" | "scrapedKey" | "chosenContentUrl" | "name" | "pageUrl">;
+type PublishedPost = Pick<
+  ScrapedPostDetails,
+  "key" | "scrapedKey" | "chosenContentUrl" | "name" | "pageUrl" | "contentUrl" | "extraContentUrl" | "fetchedUrls"
+>;
 
-/** Writes to the history, one at a time, so the last change is the one kept. */
-let remembering: Promise<void> = Promise.resolve();
-
-/** Keep a reduced copy of a record in the history, when what it says changed. */
-function remember(instanceId: string, post: PublishedPost, record: OperationRecord) {
-  remembering = remembering.then(async () => {
-    try {
-      const id = await entryId(instanceId, post.key);
-      const scrapedId =
-        post.scrapedKey && post.scrapedKey != post.key ? await entryId(instanceId, post.scrapedKey) : undefined;
-      const previous = await history.get(id);
-      const entry = entryFromRecord(record, post, { id, scrapedId }, previous, Date.now());
-      if (entry && !sameEntry(entry, previous)) await history.put(entry);
-    } catch (ex) {
-      console.error(`Couldn't keep the history: ${describeError(ex)}`);
-    }
+/**
+ * Keep a reduced copy of a record in the history (~/history), when what it says changed.
+ * Resolves once storage holds it, or when there is nothing to keep, such as for an instance
+ * the options no longer list; rejects when it could not be written.
+ */
+function remember(instanceId: string, post: PublishedPost, record: OperationRecord): Promise<void> {
+  return inHistoryOrder(async () => {
+    const listed = await currentInstanceIds();
+    if (listed && !listed.includes(instanceId)) return;
+    const id = await entryId(instanceId, post.key);
+    const scrapedId =
+      post.scrapedKey && post.scrapedKey != post.key ? await entryId(instanceId, post.scrapedKey) : undefined;
+    const previous = await history.get(id);
+    const entry = entryFromRecord(record, post, { id, scrapedId }, previous, Date.now());
+    if (entry && !sameEntry(entry, previous)) await history.put(entry);
   });
 }
 
 /**
  * Change a post's operation and tell any open popup. No popup being open is not an error.
  * The record notes an image the user chose, so that a reopened popup shows it (T-014), and
- * a reduced copy goes to the history (T-013).
+ * a reduced copy goes to the history (T-013); `saved` settles when that write does.
  */
-function publish(instanceId: string, post: PublishedPost, change: (record: OperationRecord) => void): OperationRecord {
+function update(
+  instanceId: string,
+  post: PublishedPost,
+  change: (record: OperationRecord) => void,
+): { record: OperationRecord; saved: Promise<void> } {
   const record = registry.update(instanceId, post.key, (r) => {
     if (post.scrapedKey && post.scrapedKey != post.key) r.scrapedKey = post.scrapedKey;
     if (post.chosenContentUrl) r.chosenContentUrl = post.chosenContentUrl;
     change(r);
   });
   browser.runtime.sendMessage(new BrowserCommand("operation_updated", snapshot(record))).catch(() => undefined);
-  remember(instanceId, post, snapshot(record));
+  return { record, saved: remember(instanceId, post, snapshot(record)) };
+}
+
+/** `update`, for a change whose history entry nothing waits for. */
+function publish(instanceId: string, post: PublishedPost, change: (record: OperationRecord) => void): OperationRecord {
+  const { record, saved } = update(instanceId, post, change);
+  saved.catch((ex) => console.error(`Couldn't keep the history: ${describeError(ex)}`));
   return record;
 }
 
 /**
- * The records the popup asks for: those in memory, and for a post with none, one built
- * from its stored entry. An entry made with an image the user chose is not matched by the
- * page's key, because the chosen address is not stored (ARCHITECTURE §3b).
+ * The records the popup asks for: those in memory, and for a key with none of its own, one
+ * built from its stored entry. A record of an image the user chose is found by the page's
+ * key too, but does not stand in for that key's own stored outcome (T-013-F006). An entry
+ * made with an image the user chose is not matched by the page's key, because the chosen
+ * address is not stored (ARCHITECTURE §3b).
  */
 async function operationsFor(instanceIds: string[], postKeys: string[]): Promise<OperationRecord[]> {
   const live = registry.find(instanceIds, postKeys).map(snapshot);
   const stored: OperationRecord[] = [];
   for (const instanceId of instanceIds) {
     for (const postKey of postKeys) {
-      if (live.some((r) => r.instanceId == instanceId && (r.postKey == postKey || r.scrapedKey == postKey))) continue;
+      if (live.some((r) => r.instanceId == instanceId && r.postKey == postKey)) continue;
       const entry = await history.get(await entryId(instanceId, postKey));
       if (entry) stored.push(recordFromEntry(entry, postKey));
     }
@@ -218,6 +268,11 @@ function useFile(post: ScrapedPostDetails, file: StagedFile | undefined): string
   return file.token;
 }
 
+/** Said when an import does not start because the history could not be written. */
+export const NOT_STARTED_MESSAGE =
+  "The import was not started, because the history could not be saved. The history lets a retry " +
+  "check for the post after a restart. Try again.";
+
 async function uploadPost(data: PostUploadCommandData, retryNote?: string) {
   const instanceId = data.selectedSite.id;
   const post = data.post;
@@ -233,7 +288,19 @@ async function uploadPost(data: PostUploadCommandData, retryNote?: string) {
   try {
     const szuru = SzurubooruApi.createFromConfig(data.selectedSite, data.timeouts);
 
-    pushInfo();
+    // The history holds the start before any request that can create the post, so that
+    // after a restart the outcome shows as unknown and a retry checks first (§3b).
+    try {
+      await update(instanceId, post, (r) => {
+        r.upload = { ...info };
+      }).saved;
+    } catch (ex: unknown) {
+      console.error(`Couldn't keep the history: ${describeError(ex)}`);
+      info.state = "error";
+      info.error = NOT_STARTED_MESSAGE;
+      pushInfo();
+      return;
+    }
 
     // Content uploads stage the file here, so that closing the popup does not stop them.
     let contentToken = useFile(
@@ -450,10 +517,11 @@ async function retryUpload(data: RetryUploadCommandData) {
   try {
     let res;
     try {
-      res = await szuru.reverseSearchToken((await stagedFile(szuru, post, instanceId)).token);
+      // What staging fetched is added to the post, so that no such address is searched for.
+      res = await szuru.reverseSearchToken(useFile(post, await stagedFile(szuru, post, instanceId))!);
     } catch (ex: any) {
       if (ex?.name != "MissingOrExpiredRequiredFileError") throw ex;
-      res = await szuru.reverseSearchToken((await stagedFile(szuru, post, instanceId, true)).token);
+      res = await szuru.reverseSearchToken(useFile(post, await stagedFile(szuru, post, instanceId, true))!);
     }
     content = { postId: res.exactPost?.id };
   } catch (ex: unknown) {
@@ -463,14 +531,23 @@ async function retryUpload(data: RetryUploadCommandData) {
 
   let source: SourceCheck | undefined;
   if ("failed" in content || !content.postId) {
-    try {
-      const sent = sourceToSend(post.source, post, post.uploadMode == "content" ? [] : [post.contentUrl]);
-      const ids: number[] = [];
-      for (const url of sourcesToCheck(post.pageUrl, sent)) ids.push(...(await szuru.findPostIds(sourceQuery(url))));
-      source = { postIds: ids };
-    } catch (ex: unknown) {
-      console.error(`Couldn't look for the post by its source: ${describeError(ex)}`);
-      source = { failed: getErrorMessage(ex) };
+    // Only what may be sent as a source is searched for: the page and the source, less
+    // every address the content was fetched from (T-008). Each address is searched on its
+    // own, and a failure keeps what the others found.
+    const sendable = sourceToSend(
+      [post.pageUrl ?? "", post.source ?? ""].join("\n"),
+      post,
+      post.uploadMode == "content" ? [] : [post.contentUrl],
+    );
+    const addresses = sourcesToCheck(sendable);
+    source = { postIds: [], failed: addresses.length ? undefined : "No address could be searched for." };
+    for (const url of addresses) {
+      try {
+        source.postIds.push(...(await szuru.findPostIds(sourceQuery(url))));
+      } catch (ex: unknown) {
+        console.error(`Couldn't look for the post by its source: ${describeError(ex)}`);
+        source.failed ??= getErrorMessage(ex);
+      }
     }
   }
 
@@ -486,7 +563,7 @@ async function retryUpload(data: RetryUploadCommandData) {
       return uploadPost(
         data,
         decision.sourceFailed
-          ? "The file was not on the instance; the search by source failed, so posts with this source were not checked."
+          ? "The file was not on the instance; posts with this source could not all be looked for."
           : undefined,
       );
     case "confirm":
@@ -561,9 +638,11 @@ async function messageHandler(cmd: BrowserCommand): Promise<any> {
     case "retry_upload":
       return retryUpload(cmd.data);
     case "get_history":
-      return history.list();
+      // After the changes already queued, so that the list shows them.
+      return inHistoryOrder(() => history.list());
     case "clear_history":
-      return history.clear();
+      // Rejects when storage could not be cleared, which the history page shows.
+      return inHistoryOrder(() => history.clear());
   }
 }
 

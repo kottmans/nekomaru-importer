@@ -137,12 +137,16 @@ const freshPage = () => showPage(RUN * 100 + ++pageNumber);
 /** Open the popup for the active page, in a background tab, and pick "Upload as content". */
 async function openPopup() {
   const tab = await ff.openTab(`${EXT}/dist/popup/index.html`);
+  // Up to 30 s: just after Firefox restarts, the page's content script can be slow to answer.
   for (
     let i = 0;
-    i < 100 && (await ff.eval(tab, `document.querySelectorAll(".popup-right select option").length`)) < 2;
+    i < 300 && (await ff.eval(tab, `document.querySelectorAll(".popup-right select option").length`)) < 2;
     i++
   ) {
     await sleep(100);
+  }
+  if ((await ff.eval(tab, `document.querySelectorAll(".popup-right select option").length`)) < 2) {
+    throw new Error("The popup listed no post to import within 30 seconds.");
   }
   await ff.eval(
     tab,
@@ -195,6 +199,32 @@ async function restartFirefox() {
   await ff.send("webExtension.install", { extensionData: { type: "path", path: join(work, "ext") } });
   pageTab = (await ff.contexts())[0].context;
 }
+/** The only fields a stored history entry may have (T-013, ~/history). */
+const ENTRY_FIELDS = new Set([
+  "v",
+  "id",
+  "scrapedId",
+  "instanceId",
+  "kind",
+  "site",
+  "pageUrl",
+  "state",
+  "postId",
+  "similar",
+  "notes",
+  "startedAt",
+  "updatedAt",
+  "revision",
+]);
+
+/** What in the stored history is not allowed there: secrets, media addresses, other fields. */
+function historyProblems(stored) {
+  const text = JSON.stringify(stored);
+  const secrets = [site.authToken, tokenAuth.slice(6), "contentToken", "fetchedUrls", "contentUrl", ".png", ".jpg"];
+  const fields = [...new Set(stored.flatMap((e) => Object.keys(e)).filter((k) => !ENTRY_FIELDS.has(k)))];
+  return [...secrets.filter((s) => text.includes(s)).map(() => "a secret or media address"), ...fields];
+}
+
 /** The history the add-on keeps in extension storage, as stored. */
 async function storedHistory() {
   const tab = await ff.openTab(`${EXT}/dist/options/index.html`);
@@ -633,9 +663,7 @@ const scenarios = {
     const tab = await openHistory();
     const before = await historyText(tab);
     const stored = await storedHistory();
-    const text = JSON.stringify(stored);
-    const secrets = [site.authToken, tokenAuth.slice(6), "contentToken", "fetchedUrls", "contentUrl"];
-    const found = secrets.filter((s) => text.includes(s));
+    const found = historyProblems(stored);
     await click(tab, "Clear history");
     await click(tab, "Clear");
     await sleep(500);
@@ -651,7 +679,7 @@ const scenarios = {
         /Imported|Failed|Outcome unknown/.test(before) &&
         /No imports or searches yet/.test(after) &&
         left == 0,
-      `${stored.length} entries stored (states ${states}), ${found.length} secrets in them; listed as ` +
+      `${stored.length} entries stored (states ${states}), problems: ${found.join(", ") || "none"}; listed as ` +
         `"${before.slice(0, 100)}…"; after clearing: "${after}", ${left} stored`,
     );
   },
@@ -755,14 +783,14 @@ try {
   const console_ = output.join("");
   const leaked = console_.includes(site.authToken) || console_.includes(tokenAuth.slice(6));
   // What the history keeps after every scenario, failures included (REQ-025).
-  const stored = JSON.stringify(await storedHistory());
-  const secrets = [site.authToken, tokenAuth.slice(6), "contentToken", "fetchedUrls", "contentUrl"];
-  const found = secrets.filter((s) => stored.includes(s));
+  const storedEntries = await storedHistory();
+  const found = historyProblems(storedEntries);
   record(
     "no-secret-in-history",
     "verify",
     found.length ? "FAILED" : "ok",
-    `${stored.length} characters of stored history checked${found.length ? `; found ${found.length} secrets` : ""}`,
+    `${JSON.stringify(storedEntries).length} characters of stored history checked` +
+      (found.length ? `; found: ${found.join(", ")}` : ""),
   );
   record(
     "no-token-in-console",

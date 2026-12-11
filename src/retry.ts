@@ -7,13 +7,17 @@
 
 /** The content check: the exact match found, none, or why it could not be made. */
 export type ContentCheck = { postId?: number } | { failed: string };
-/** The source check: the posts found, or why the search failed. */
-export type SourceCheck = { postIds: number[] } | { failed: string };
+/**
+ * The source check: every post found, and why some address could not be looked for (a
+ * failed search, or no address that may be sent). A failure never discards what an
+ * earlier search found.
+ */
+export type SourceCheck = { postIds: number[]; failed?: string };
 
 export type RetryDecision =
   /** The post exists: link to it and upload nothing. */
   | { action: "link"; postId: number }
-  /** Nothing found and the file was checked: upload, noting a failed source search. */
+  /** Nothing found and the file was checked: upload, noting a source not fully checked. */
   | { action: "upload"; sourceFailed: boolean }
   /** Ask the user before uploading. */
   | {
@@ -24,10 +28,12 @@ export type RetryDecision =
       sourceFailed: boolean;
     };
 
+const isPostId = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) > 0;
+
 export function retryDecision(content: ContentCheck, source: SourceCheck | undefined): RetryDecision {
-  if (!("failed" in content) && content.postId) return { action: "link", postId: content.postId };
-  const postIds = source && "postIds" in source ? [...new Set(source.postIds)] : [];
-  const sourceFailed = !!source && "failed" in source;
+  if (!("failed" in content) && isPostId(content.postId)) return { action: "link", postId: content.postId };
+  const postIds = [...new Set((source?.postIds ?? []).filter(isPostId))];
+  const sourceFailed = !!source?.failed;
   if ("failed" in content) {
     return { action: "confirm", reason: "unchecked", postIds, contentError: content.failed, sourceFailed };
   }
@@ -45,11 +51,15 @@ export function sourceQuery(url: string): string {
   return `source:*${escapeQueryValue(url)}*`;
 }
 
-/** The addresses to look for by source: the page and the source sent, http(s) only, at most three. */
-export function sourcesToCheck(pageUrl: string | undefined, sentSource: string): string[] {
-  const entries = [pageUrl ?? "", ...sentSource.split(/\r?\n/)].map((x) => x.trim());
+/**
+ * The addresses to look for by source, http(s) only, each once, at most three. `sendable`
+ * must already be the page and the source less every address the content was fetched from
+ * (`sourceToSend`): a search query reaches the instance and its logs, so it carries only
+ * what may be sent as a source (T-008).
+ */
+export function sourcesToCheck(sendable: string): string[] {
   const result: string[] = [];
-  for (const entry of entries) {
+  for (const entry of sendable.split(/\r?\n/).map((x) => x.trim())) {
     if (!/^https?:\/\/\S+$/i.test(entry) || result.includes(entry)) continue;
     result.push(entry);
     if (result.length == 3) break;

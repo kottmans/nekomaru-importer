@@ -3,16 +3,19 @@ import {
   HISTORY_KEY,
   HISTORY_LIMIT,
   HISTORY_MAX_AGE_MS,
+  HISTORY_VERSION,
   HistoryStore,
+  NOTE_TEXT,
   RESTARTED_MESSAGE,
   describeEntry,
   entryFromRecord,
   entryId,
+  pageLink,
   readEntry,
   recordFromEntry,
-  safeDescription,
-  safePageUrl,
   sameEntry,
+  siteOf,
+  storableLink,
   type HistoryEntry,
   type HistoryStorage,
 } from "~/history";
@@ -20,29 +23,34 @@ import type { OperationRecord } from "~/operations";
 
 const ID = "a".repeat(64);
 const NOW = 1_800_000_000_000;
+const SECRET = "SECRETvalue123";
 
 function fakeStorage(initial: Record<string, unknown> = {}) {
   const items: Record<string, unknown> = JSON.parse(JSON.stringify(initial));
   const writes: unknown[] = [];
+  const failures = { set: false, remove: false };
   const storage: HistoryStorage = {
     get: async (key) => (key in items ? { [key]: JSON.parse(JSON.stringify(items[key])) } : {}),
     set: async (values) => {
+      if (failures.set) throw new Error("set failed");
       writes.push(JSON.parse(JSON.stringify(values)));
       Object.assign(items, JSON.parse(JSON.stringify(values)));
     },
     remove: async (key) => {
+      if (failures.remove) throw new Error("remove failed");
       delete items[key];
     },
   };
-  return { storage, items, writes };
+  return { storage, items, writes, failures };
 }
 
 function entry(n: number, extra: Partial<HistoryEntry> = {}): HistoryEntry {
   return {
+    v: HISTORY_VERSION,
     id: n.toString(16).padStart(64, "0"),
     instanceId: "instance",
     kind: "import",
-    title: `Post ${n}`,
+    site: "danbooru",
     pageUrl: `https://booru.example/posts/${n}`,
     state: "uploaded",
     postId: n,
@@ -57,30 +65,48 @@ function record(extra: Partial<OperationRecord>): OperationRecord {
   return { instanceId: "instance", postKey: "key", updatedAt: NOW, revision: 7, ...extra };
 }
 
-describe("reducing what is stored (REQ-025)", () => {
-  it("removes credentials, URL queries and long opaque runs from a description", () => {
-    expect(safeDescription("Token dXNlcjp0b2tlbg== was refused")).toBe("Token [removed] was refused");
-    expect(safeDescription("basic abc and Bearer xyz")).toBe("basic [removed] and Bearer [removed]");
-    expect(safeDescription("Couldn't fetch https://u:p@cdn.example/a/b.png?token=x#y.")).toBe(
-      "Couldn't fetch https://cdn.example/a/b.png",
-    );
-    expect(safeDescription("id 0123456789abcdef0123456789abcdef here")).toBe("id [removed] here");
-    expect(safeDescription("  spread \n over\tlines ")).toBe("spread over lines");
-    expect(safeDescription("x".repeat(20) + " " + "word ".repeat(100))).toHaveLength(300);
-    expect(safeDescription(undefined)).toBeUndefined();
-    expect(safeDescription("   ")).toBeUndefined();
+describe("what crosses into storage (REQ-025)", () => {
+  it("names only the page readers' sites", () => {
+    expect(siteOf("[danbooru] Post 1")).toBe("danbooru");
+    expect(siteOf("[E-hentai] Gallery")).toBe("e-hentai");
+    expect(siteOf("[fallback] Upload as URL")).toBe("");
+    expect(siteOf(`[${SECRET}] Post`)).toBe("");
+    expect(siteOf("no brackets")).toBe("");
   });
 
-  it("keeps a page URL without user information, fragment or sensitive parameters", () => {
-    expect(safePageUrl("https://u:p@booru.example/index.php?page=post&s=view&id=5&api_key=k&PHPSESSID=s&sig=z#c")).toBe(
-      "https://booru.example/index.php?page=post&s=view&id=5",
+  it("rebuilds a page link from plain parts, keeping only the query a post page needs", () => {
+    expect(storableLink("https://u:p@booru.example:8443/index.php?page=post&s=view&id=5&api_key=k&x=1#c")).toBe(
+      "https://booru.example:8443/index.php?page=post&s=view&id=5",
     );
-    expect(safePageUrl("https://booru.example/posts/1?auth_token=a&access_code=b&password=c")).toBe(
-      "https://booru.example/posts/1",
-    );
-    expect(safePageUrl("javascript:alert(1)")).toBe("");
-    expect(safePageUrl("not a url")).toBe("");
-    expect(safePageUrl("https://booru.example/" + "p".repeat(600))).toHaveLength(500);
+    expect(storableLink("https://booru.example/posts/1?q=tags&auth=abc")).toBe("https://booru.example/posts/1?q=tags");
+    expect(storableLink(`https://booru.example/posts/1?id=${"9".repeat(40)}`)).toBe("https://booru.example/posts/1");
+    expect(storableLink("https://booru.example/en/artworks/123/")).toBe("https://booru.example/en/artworks/123/");
+  });
+
+  it("keeps no link whose path does not fit the grammar", () => {
+    for (const bad of [
+      `https://cdn.example/${"A".repeat(33)}/image.png`,
+      "https://cdn.example/a%20b/c",
+      "https://cdn.example/1/2/3/4/5/6/7/8/9",
+      "https://cdn.example/a;sig=x/b",
+      "javascript:alert(1)",
+      "not a url",
+      "",
+    ]) {
+      expect(storableLink(bad)).toBe("");
+    }
+  });
+
+  it("keeps a page link only for a site's page that is not a fetched address", () => {
+    const page = "https://booru.example/posts/1";
+    expect(pageLink({ pageUrl: page, contentUrl: "https://cdn.example/1.png" }, "danbooru")).toBe(page);
+    expect(pageLink({ pageUrl: page }, "")).toBe("");
+    expect(pageLink({ pageUrl: page, contentUrl: page }, "danbooru")).toBe("");
+    expect(pageLink({ pageUrl: page, chosenContentUrl: page }, "danbooru")).toBe("");
+    expect(pageLink({ pageUrl: page, fetchedUrls: [page] }, "danbooru")).toBe("");
+    expect(pageLink({ pageUrl: page }, "danbooru", { fetchedUrls: [page] })).toBe("");
+    // The address fetched is the reduced link itself, once its other parameters are gone.
+    expect(pageLink({ pageUrl: `${page}?sig=1`, contentUrl: page }, "danbooru")).toBe("");
   });
 
   it("matches a post by a hash of its key", async () => {
@@ -91,15 +117,62 @@ describe("reducing what is stored (REQ-025)", () => {
     expect(id).not.toContain("content");
   });
 
-  it("reads back only well-formed entries, reduced again", () => {
-    expect(readEntry({ ...entry(1), error: "Token secret", extra: "dropped" })).toMatchObject({
-      error: "Token [removed]",
-    });
-    expect(readEntry({ ...entry(1) })).not.toHaveProperty("extra");
+  it("stores none of a failure's text, the title or a page no site recognized", () => {
+    const stored = entryFromRecord(
+      record({ upload: { state: "error", error: `Token ${SECRET} at https://cdn.example/${SECRET}.png` } }),
+      { name: `[fallback] ${SECRET}`, pageUrl: `https://cdn.example/${SECRET}/page` },
+      { id: ID },
+      undefined,
+      NOW,
+    );
+    expect(JSON.stringify(stored)).not.toContain(SECRET);
+    expect(stored).toMatchObject({ site: "", pageUrl: "", notes: ["failed"] });
+  });
+
+  it("stores only valid post IDs and distances from an instance's answer", () => {
+    const stored = entryFromRecord(
+      record({
+        similar: {
+          state: "done",
+          result: {
+            exactPostId: { nested: SECRET } as never,
+            similarPosts: [
+              { postId: { nested: SECRET } as never, distance: 0.1 },
+              { postId: 3, distance: SECRET as never },
+              { postId: 4, distance: 0.2, extra: SECRET } as never,
+              { postId: 1.5, distance: 0.1 },
+              { postId: -2, distance: 0.1 },
+            ],
+          },
+        },
+        exactPostId: { nested: SECRET } as never,
+      }),
+      {},
+      { id: ID },
+      undefined,
+      NOW,
+    );
+    expect(JSON.stringify(stored)).not.toContain(SECRET);
+    expect(stored?.postId).toBeUndefined();
+    expect(stored?.similar).toEqual({ exactPostId: undefined, similarPosts: [{ postId: 4, distance: 0.2 }] });
+  });
+
+  it("reads back only well-formed entries, built again from their values", () => {
+    const tampered = {
+      ...entry(1),
+      notes: ["failed", SECRET],
+      extra: SECRET,
+      site: SECRET,
+      similar: { similarPosts: [{ postId: 2, distance: 0, more: { SECRET } }], exactPostId: { SECRET } },
+    };
+    const read = readEntry(tampered);
+    expect(JSON.stringify(read)).not.toContain(SECRET);
+    expect(read).toMatchObject({ notes: ["failed"], site: "", pageUrl: "" });
     for (const bad of [
       null,
       "text",
       { ...entry(1), id: "short" },
+      { ...entry(1), instanceId: "has spaces" },
       { ...entry(1), kind: "other" },
       { ...entry(1), state: "searching" },
       { ...entry(1), updatedAt: "now" },
@@ -107,10 +180,45 @@ describe("reducing what is stored (REQ-025)", () => {
       expect(readEntry(bad)).toBeUndefined();
     }
   });
+
+  it("keeps only the outcome of an entry of the first form", () => {
+    const first = {
+      id: ID,
+      instanceId: "instance",
+      kind: "import",
+      title: `Post ${SECRET}`,
+      pageUrl: "https://booru.example/posts/1",
+      state: "unknown",
+      error: `No answer from ${SECRET}`,
+      warnings: [SECRET],
+      startedAt: 1,
+      updatedAt: 2,
+      revision: 3,
+    };
+    const read = readEntry(first);
+    expect(JSON.stringify(read)).not.toContain(SECRET);
+    expect(read).toEqual({
+      v: HISTORY_VERSION,
+      id: ID,
+      scrapedId: undefined,
+      instanceId: "instance",
+      kind: "import",
+      site: "",
+      pageUrl: "",
+      state: "unknown",
+      postId: undefined,
+      similar: undefined,
+      notes: ["unanswered"],
+      startedAt: 1,
+      updatedAt: 2,
+      revision: 3,
+    });
+    expect(readEntry({ ...first, error: RESTARTED_MESSAGE })?.notes).toEqual(["restarted"]);
+  });
 });
 
 describe("an entry from an operation record", () => {
-  const post = { name: "[engine] Post", pageUrl: "https://booru.example/posts/1?token=x" };
+  const post = { name: "[danbooru] Post", pageUrl: "https://booru.example/posts/1?token=x" };
   const make = (r: Partial<OperationRecord>, previous?: HistoryEntry) =>
     entryFromRecord(record(r), post, { id: ID }, previous, NOW);
 
@@ -125,26 +233,34 @@ describe("an entry from an operation record", () => {
     [
       "a failure",
       { upload: { state: "error", error: "Bad content." }, exactPostId: 9 },
-      { kind: "import", state: "error", error: "Bad content." },
+      { kind: "import", state: "error", notes: ["failed"] },
     ],
-    ["an unknown outcome", { upload: { state: "unknown", error: "No answer." } }, { state: "unknown" }],
+    ["an unknown outcome", { upload: { state: "unknown", error: "No answer." } }, { notes: ["unanswered"] }],
     ["a search running", { similar: { state: "searching" } }, { kind: "search", state: "searching" }],
     [
       "a search with an exact match",
       { similar: { state: "done", result: { exactPostId: 3, similarPosts: [] } }, exactPostId: 3 },
       { kind: "search", state: "done", postId: 3 },
     ],
-    ["a failed search", { similar: { state: "error", error: "Down." } }, { state: "error", error: "Down." }],
+    ["a failed search", { similar: { state: "error", error: "Down." } }, { notes: ["search-failed"] }],
   ])("keeps %s", (_label, r, expected) => {
-    expect(make(r)).toMatchObject({ ...expected, title: "[engine] Post", pageUrl: "https://booru.example/posts/1" });
+    expect(make(r)).toMatchObject({
+      ...expected,
+      v: HISTORY_VERSION,
+      site: "danbooru",
+      pageUrl: "https://booru.example/posts/1",
+    });
   });
 
-  it("keeps nothing for a record without an upload or a search", () => {
+  it("keeps nothing for a record without an upload or a search, or of a malformed instance", () => {
     expect(make({})).toBeUndefined();
+    expect(
+      entryFromRecord(record({ instanceId: "bad id", upload: { state: "uploading" } }), post, { id: ID }, undefined, 1),
+    ).toBeUndefined();
   });
 
-  it("keeps at most ten similar posts, and warnings after creation reduced", () => {
-    const similarPosts = Array.from({ length: 15 }, (_, i) => ({ postId: i, distance: 0.1 }));
+  it("keeps at most ten similar posts, and notes for steps that failed after creation", () => {
+    const similarPosts = Array.from({ length: 15 }, (_, i) => ({ postId: i + 1, distance: 0.1 }));
     const kept = make({
       similar: { state: "done", result: { similarPosts } },
       upload: {
@@ -155,7 +271,8 @@ describe("an entry from an operation record", () => {
       },
     });
     expect(kept?.similar?.similarPosts).toHaveLength(10);
-    expect(kept?.warnings).toEqual(["Stopped.", "Couldn't add the post to the pool 'p': Token [removed]"]);
+    expect(kept?.notes).toEqual(["tags-failed", "pools-failed"]);
+    expect(JSON.stringify(kept)).not.toContain("Token");
   });
 
   it("keeps the start time and an earlier search result", () => {
@@ -192,10 +309,12 @@ describe("a record from a stored entry", () => {
     });
   });
 
-  it("gives an unknown outcome back with its message and warnings", () => {
+  it("gives an unknown outcome back with the text of its notes", () => {
     expect(
-      recordFromEntry(entry(4, { state: "unknown", postId: undefined, error: "E", warnings: ["W"] }), "key"),
-    ).toMatchObject({ upload: { state: "unknown", error: "E", poolsError: "W" } });
+      recordFromEntry(entry(4, { state: "unknown", postId: undefined, notes: ["restarted", "pools-failed"] }), "key"),
+    ).toMatchObject({
+      upload: { state: "unknown", error: RESTARTED_MESSAGE, poolsError: NOTE_TEXT["pools-failed"] },
+    });
   });
 
   it("leaves out a search a restart interrupted, so it can run again", () => {
@@ -248,10 +367,10 @@ describe("the stored history", () => {
 
     const list = await store.list();
 
-    expect(list.map((e) => [e.title, e.state, e.error])).toEqual([
-      ["Post 3", "uploaded", undefined],
-      ["Post 2", "interrupted", undefined],
-      ["Post 1", "unknown", RESTARTED_MESSAGE],
+    expect(list.map((e) => [e.revision, e.state, e.notes])).toEqual([
+      [3, "uploaded", undefined],
+      [2, "interrupted", undefined],
+      [1, "unknown", ["restarted"]],
     ]);
     await store.put(entry(4));
     expect((items[HISTORY_KEY] as HistoryEntry[]).map((e) => e.state)).toEqual([
@@ -260,6 +379,33 @@ describe("the stored history", () => {
       "uploaded",
       "uploaded",
     ]);
+  });
+
+  it("rewrites storage when what it holds is not exactly the entries read from it", async () => {
+    const { storage, items, writes } = fakeStorage({
+      [HISTORY_KEY]: [
+        { ...entry(1), extra: { nested: SECRET } },
+        { ...entry(2), v: undefined, title: SECRET, error: SECRET, state: "error" },
+      ],
+    });
+    const store = new HistoryStore(storage, () => NOW);
+
+    await store.list();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(writes).toHaveLength(1);
+    expect(JSON.stringify(items)).not.toContain(SECRET);
+    expect((items[HISTORY_KEY] as HistoryEntry[]).map((e) => [e.v, e.notes])).toEqual([
+      [HISTORY_VERSION, undefined],
+      [HISTORY_VERSION, ["failed"]],
+    ]);
+  });
+
+  it("does not write when storage already holds exactly its entries", async () => {
+    const { storage, writes } = fakeStorage({ [HISTORY_KEY]: [readEntry(entry(1))] });
+    await new HistoryStore(storage, () => NOW).list();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(writes).toHaveLength(0);
   });
 
   it(`keeps at most ${HISTORY_LIMIT} entries and none older than 30 days`, async () => {
@@ -272,8 +418,8 @@ describe("the stored history", () => {
 
     const kept = items[HISTORY_KEY] as HistoryEntry[];
     expect(kept).toHaveLength(HISTORY_LIMIT);
-    expect(kept[0].title).toBe("Post 6");
-    expect(kept.some((e) => e.title == "Post 0")).toBe(false);
+    expect(kept[0].revision).toBe(6);
+    expect(kept.some((e) => e.revision == 0)).toBe(false);
   });
 
   it("replaces an entry with the same ID", async () => {
@@ -296,6 +442,36 @@ describe("the stored history", () => {
     await store.clear();
     expect(items).not.toHaveProperty(HISTORY_KEY);
     expect(await store.list()).toEqual([]);
+  });
+
+  it("says when it could not be cleared, and keeps its entries", async () => {
+    const { storage, items, failures } = fakeStorage();
+    const errors: unknown[] = [];
+    const store = new HistoryStore(
+      storage,
+      () => NOW,
+      (ex) => errors.push(ex),
+    );
+    await store.put(entry(1));
+    failures.remove = true;
+
+    await expect(store.clear()).rejects.toThrow("remove failed");
+
+    expect(await store.list()).toHaveLength(1);
+    expect(items[HISTORY_KEY]).toHaveLength(1);
+    expect(errors).toHaveLength(1);
+  });
+
+  it("says when an entry could not be written, and goes on writing", async () => {
+    const { storage, items, failures } = fakeStorage();
+    const store = new HistoryStore(storage, () => NOW);
+    failures.set = true;
+    await expect(store.put(entry(1))).rejects.toThrow("set failed");
+    failures.set = false;
+
+    await store.put(entry(2));
+
+    expect((items[HISTORY_KEY] as HistoryEntry[]).map((e) => e.revision)).toEqual([1, 2]);
   });
 
   it("writes one at a time, the last change last", async () => {

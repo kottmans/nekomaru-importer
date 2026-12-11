@@ -7,7 +7,7 @@ import { BrowserCommand } from "~/models";
 import { cfg } from "~/stores";
 import { getErrorMessage, getUrl } from "~/utils";
 import { describeError } from "~/logging";
-import { describeEntry, type HistoryEntry } from "~/history";
+import { describeEntry, notesText, type HistoryEntry } from "~/history";
 
 const entries = ref<HistoryEntry[]>([]);
 const loading = ref(true);
@@ -35,8 +35,9 @@ async function clearHistory() {
     await browser.runtime.sendMessage(new BrowserCommand("clear_history"));
     entries.value = [];
   } catch (ex) {
+    // The entries are still stored; the message says so rather than showing an empty list.
     console.error(`Couldn't clear the history: ${describeError(ex)}`);
-    error.value = `Couldn't clear the history. ${getErrorMessage(ex)}`;
+    error.value = `Couldn't clear the history; its entries are still kept. ${getErrorMessage(ex)}`;
   } finally {
     confirming.value = false;
   }
@@ -53,6 +54,10 @@ function open(url: string | undefined) {
 }
 
 const when = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** The page as the history keeps it: a link without its scheme, or the site's name alone. */
+const pageText = (entry: HistoryEntry) =>
+  entry.pageUrl ? entry.pageUrl.replace(/^https?:\/\//, "") : entry.site || "A page the history does not keep";
 
 const showsRetryHint = (entry: HistoryEntry) =>
   entry.kind == "import" && (entry.state == "unknown" || entry.state == "error");
@@ -85,18 +90,15 @@ onMounted(load);
           <time :datetime="new Date(entry.updatedAt).toISOString()">{{ when(entry.updatedAt) }}</time>
         </div>
         <div class="history-line">
-          <a v-if="entry.pageUrl" :href="entry.pageUrl" @click.prevent="open(entry.pageUrl)">{{
-            entry.title || entry.pageUrl
-          }}</a>
-          <span v-else>{{ entry.title }}</span>
+          <a v-if="entry.pageUrl" :href="entry.pageUrl" @click.prevent="open(entry.pageUrl)">{{ pageText(entry) }}</a>
+          <span v-else>{{ pageText(entry) }}</span>
           <span v-if="entry.scrapedId"> (with an image you chose)</span>
         </div>
         <div v-if="postUrl(entry)" class="history-line">
           <a :href="postUrl(entry)" @click.prevent="open(postUrl(entry))">Post {{ entry.postId }}</a>
           <span> on {{ domainOf(entry.instanceId) }}</span>
         </div>
-        <div v-if="entry.error" class="history-error">{{ entry.error }}</div>
-        <div v-for="(warning, i) in entry.warnings ?? []" :key="i" class="history-error">{{ warning }}</div>
+        <div v-if="notesText(entry)" class="history-error">{{ notesText(entry) }}</div>
         <div v-if="showsRetryHint(entry)" class="history-hint">
           Open the page and use Check and retry: it looks for the post before uploading again.
         </div>

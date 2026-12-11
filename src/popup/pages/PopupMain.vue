@@ -598,8 +598,14 @@ useDark();
             >Post {{ postId }}</a
           >
         </span>
-        <span v-else-if="instanceSpecificData.uploadState.retry.sourceFailed"> The search by source failed too.</span>
-        <span v-else> No post with this source was found.</span>
+        <span v-if="instanceSpecificData.uploadState.retry.sourceFailed">{{
+          instanceSpecificData.uploadState.retry.postIds.length
+            ? " Some addresses could not be looked for."
+            : " Posts with this source could not all be looked for either."
+        }}</span>
+        <span v-else-if="!instanceSpecificData.uploadState.retry.postIds.length">
+          No post with this source was found.</span
+        >
         <button class="primary" @click="upload(true)">Upload anyway</button>
       </div>
 

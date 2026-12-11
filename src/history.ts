@@ -2,20 +2,29 @@
  * Operation history kept in extension storage, so that results outlive a browser restart
  * and an add-on reload (T-013; ARCHITECTURE §3b, DEC-009; REQ-023 to REQ-025).
  *
- * The history is a reduced copy of the background page's operation records: no user name,
- * token, header, staged token, fetched URL, content URL, media, tag, pool or note is
- * stored, and errors are kept only as a safe description. Posts are matched by a hash of
- * their key, which holds the content URL.
+ * What crosses into storage is fixed here, not filtered out of what the page or the
+ * instance said. An entry holds only:
+ *
+ * - hashes of the post's key, which holds the content address;
+ * - the instance's ID, checked against its format;
+ * - the site's name, when it is one of the page readers' names;
+ * - a link to the page, only for a page a site's reader recognized, rebuilt from parts
+ *   that pass a narrow grammar, and never when it is an address the content was fetched
+ *   from;
+ * - states, post IDs and distances, each checked to be a value of its kind;
+ * - notes from a fixed list, whose text is written here.
+ *
+ * No title, error text, user name, token, header, staged token, fetched address, tag, pool
+ * or note text is stored. An older stored form is rewritten in this one when read.
  */
+import { comparableUrl } from "~/attribution";
 import type { OperationRecord } from "~/operations";
 import type { PostUploadInfo, PostUploadState, SimpleSimilarPost } from "~/models";
 
 export const HISTORY_KEY = "history";
+export const HISTORY_VERSION = 2;
 export const HISTORY_LIMIT = 100;
 export const HISTORY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-export const TITLE_MAX = 200;
-export const PAGE_MAX = 500;
-export const TEXT_MAX = 300;
 export const SIMILAR_MAX = 10;
 
 export type ImportState = "uploading" | "uploaded" | "duplicate" | "error" | "unknown";
@@ -23,38 +32,92 @@ export type SearchState = "searching" | "done" | "error" | "interrupted";
 const IMPORT_STATES: readonly string[] = ["uploading", "uploaded", "duplicate", "error", "unknown"];
 const SEARCH_STATES: readonly string[] = ["searching", "done", "error", "interrupted"];
 
+/** What the history says about an outcome, in its own words (see NOTE_TEXT). */
+export type HistoryNote = "restarted" | "unanswered" | "failed" | "search-failed" | "tags-failed" | "pools-failed";
+
+export const NOTE_TEXT: Record<HistoryNote, string> = {
+  restarted: "The browser or the add-on restarted before the instance answered.",
+  unanswered: "The instance did not answer, so the post may have been created.",
+  failed: "The import failed.",
+  "search-failed": "The search failed.",
+  "tags-failed": "Some tags may not have their category from the source site.",
+  "pools-failed": "The post could not be added to every pool.",
+};
+const NOTES = Object.keys(NOTE_TEXT);
+
+/** Why an import's outcome is unknown after a restart; the popup adds what to do. */
+export const RESTARTED_MESSAGE = NOTE_TEXT.restarted;
+
+/** The page readers' names (neo-scraper engines), lowercased; "fallback" is not a site. */
+export const SITES: readonly string[] = [
+  "animepictures",
+  "bluesky",
+  "danbooru",
+  "e-hentai",
+  "e621",
+  "furaffinity",
+  "gelbooru",
+  "inkbunny",
+  "moebooru",
+  "nozomi",
+  "philomena",
+  "pixiv",
+  "reddit",
+  "rule34us",
+  "sankakucomplex",
+  "shimmie2",
+  "shuushuu",
+  "twitter",
+  "zerochan",
+];
+
 export interface HistoryEntry {
+  v: typeof HISTORY_VERSION;
   /** SHA-256 of the instance ID and the post key, in hex. */
   id: string;
   /** For an image the user chose: the same hash of the scrape's key (T-014). */
   scrapedId?: string;
   instanceId: string;
   kind: "import" | "search";
-  title: string;
+  /** One of SITES, or "" for a page no site's reader recognized. */
+  site: string;
+  /** See pageLink; "" when the page is not kept. */
   pageUrl: string;
   state: ImportState | SearchState;
   /** The created post, or the post already on the instance. */
   postId?: number;
   similar?: { exactPostId?: number; similarPosts: SimpleSimilarPost[] };
-  error?: string;
-  warnings?: string[];
+  notes?: HistoryNote[];
   startedAt: number;
   updatedAt: number;
   revision: number;
 }
 
-/** Why an import's outcome is unknown after a restart; the popup adds what to do. */
-export const RESTARTED_MESSAGE = "The browser or the add-on restarted before the instance answered.";
+const HASH = /^[0-9a-f]{64}$/;
+const INSTANCE_ID = /^[A-Za-z0-9_-]{1,100}$/;
+const PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,32}$/;
+const PATH_SEGMENTS_MAX = 8;
+/** Query parameters a site's post page needs, such as Gelbooru's page, s and id. */
+const QUERY_NAMES: readonly string[] = ["page", "s", "id", "q"];
+const QUERY_VALUE = /^[A-Za-z0-9/_.-]{1,32}$/;
 
-function truncate(text: string, max: number): string {
-  return text.length > max ? text.slice(0, max - 1) + "…" : text;
+const isPostId = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) > 0;
+const isNumber = (x: unknown): x is number => typeof x == "number" && Number.isFinite(x);
+const isText = (x: unknown): x is string => typeof x == "string";
+
+/** The site a popup post's name gives ("[danbooru] Post 1"), when it is one of SITES. */
+export function siteOf(name: string | undefined): string {
+  const site = /^\[([^\]]{1,40})\]/.exec(name ?? "")?.[1]?.toLowerCase() ?? "";
+  return SITES.includes(site) ? site : "";
 }
 
-/** Query parameters with names like these may carry a secret, and are not stored. */
-const SENSITIVE_PARAMETER = /token|key|auth|sig|session|sid|pass|secret|code/i;
-
-/** A page URL fit to store: http(s) only, without user information, fragment or sensitive parameters. */
-export function safePageUrl(text: string | undefined): string {
+/**
+ * The page link to store, or "": http(s), host and port, path segments of at most 32
+ * letters, digits and `._~-`, at most eight of them, and only the query parameters a
+ * post page needs, each with a short plain value. Nothing else in the URL is copied; a
+ * path that does not fit gives no link at all.
+ */
+export function storableLink(text: string | undefined): string {
   let url: URL;
   try {
     url = new URL(text ?? "");
@@ -62,35 +125,50 @@ export function safePageUrl(text: string | undefined): string {
     return "";
   }
   if (url.protocol != "http:" && url.protocol != "https:") return "";
-  url.username = "";
-  url.password = "";
-  url.hash = "";
-  for (const name of [...new Set(url.searchParams.keys())]) {
-    if (SENSITIVE_PARAMETER.test(name)) url.searchParams.delete(name);
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (segments.length > PATH_SEGMENTS_MAX || !segments.every((s) => PATH_SEGMENT.test(s))) return "";
+  const query = new URLSearchParams();
+  for (const name of QUERY_NAMES) {
+    const value = url.searchParams.get(name);
+    if (value !== null && QUERY_VALUE.test(value)) query.set(name, value);
   }
-  return truncate(url.href, PAGE_MAX);
+  const path = "/" + segments.join("/") + (url.pathname.endsWith("/") && segments.length ? "/" : "");
+  const search = query.toString();
+  return `${url.protocol}//${url.host}${path}${search ? "?" + search : ""}`;
+}
+
+/** What the background page knows of a post, besides its operation record. */
+export interface PostFacts {
+  name?: string;
+  pageUrl?: string;
+  contentUrl?: string;
+  extraContentUrl?: string;
+  chosenContentUrl?: string;
+  fetchedUrls?: readonly string[];
 }
 
 /**
- * An error or warning reduced before it is stored: credentials after Token, Basic or
- * Bearer removed, every URL without user information, query and fragment, every long
- * opaque run removed, whitespace collapsed, at most 300 characters.
+ * The page link an entry keeps: only for a page one of the sites' readers recognized, and
+ * never when the page is, before or after reduction, an address the content was fetched
+ * from (such a page is the image itself, and its address can carry a signature).
  */
-export function safeDescription(text: string | undefined): string | undefined {
-  if (!text) return undefined;
-  let s = String(text);
-  s = s.replace(/\b(Token|Basic|Bearer)\s+\S+/gi, "$1 [removed]");
-  s = s.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, (match) => {
-    try {
-      const url = new URL(match);
-      return `${url.protocol}//${url.host}${url.pathname}`;
-    } catch {
-      return "[address]";
-    }
-  });
-  s = s.replace(/[A-Za-z0-9+/=_-]{24,}/g, "[removed]");
-  s = s.replace(/\s+/g, " ").trim();
-  return s ? truncate(s, TEXT_MAX) : undefined;
+export function pageLink(post: PostFacts, site: string, record?: Pick<OperationRecord, "fetchedUrls">): string {
+  if (!site) return "";
+  const link = storableLink(post.pageUrl);
+  if (!link) return "";
+  const fetched = new Set(
+    [
+      post.contentUrl,
+      post.extraContentUrl,
+      post.chosenContentUrl,
+      ...(post.fetchedUrls ?? []),
+      ...(record?.fetchedUrls ?? []),
+    ]
+      .filter(isText)
+      .map(comparableUrl),
+  );
+  if (fetched.has(comparableUrl(post.pageUrl ?? "")) || fetched.has(comparableUrl(link))) return "";
+  return link;
 }
 
 /** The hash a post's entry is stored under. */
@@ -100,10 +178,22 @@ export async function entryId(instanceId: string, postKey: string): Promise<stri
   return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** What the background page knows of a post, besides its operation record. */
-export interface PostFacts {
-  name?: string;
-  pageUrl?: string;
+/** Similar posts as stored: valid post IDs and finite distances only, at most ten. */
+function storableSimilar(value: unknown): HistoryEntry["similar"] {
+  if (!value || typeof value != "object") return undefined;
+  const v = value as Record<string, unknown>;
+  if (!Array.isArray(v.similarPosts)) return undefined;
+  const similarPosts = (v.similarPosts as unknown[])
+    .filter((x): x is Record<string, unknown> => !!x && typeof x == "object")
+    .filter((x) => isPostId(x.postId) && isNumber(x.distance))
+    .slice(0, SIMILAR_MAX)
+    .map((x) => ({ postId: x.postId as number, distance: x.distance as number }));
+  return { exactPostId: isPostId(v.exactPostId) ? v.exactPostId : undefined, similarPosts };
+}
+
+function storableNotes(notes: readonly unknown[]): HistoryNote[] | undefined {
+  const kept = [...new Set(notes.filter((n): n is HistoryNote => isText(n) && NOTES.includes(n)))];
+  return kept.length ? kept : undefined;
 }
 
 /**
@@ -117,51 +207,51 @@ export function entryFromRecord(
   previous: HistoryEntry | undefined,
   now: number,
 ): HistoryEntry | undefined {
+  if (!INSTANCE_ID.test(record.instanceId) || !HASH.test(ids.id)) return undefined;
   const upload = record.upload;
   let kind: HistoryEntry["kind"];
-  let state: HistoryEntry["state"];
-  let postId: number | undefined;
-  let error: string | undefined;
+  let state: string;
+  let postId: unknown;
+  const notes: HistoryNote[] = [];
   if (upload) {
     kind = "import";
-    if (upload.state == "error" && record.exactPostId && !upload.error) {
+    if (upload.state == "error" && isPostId(record.exactPostId) && !upload.error) {
       state = "duplicate";
       postId = record.exactPostId;
     } else {
       state = upload.state;
       postId = upload.state == "uploaded" ? upload.instancePostId : undefined;
-      error = upload.error;
+      if (upload.state == "unknown") notes.push("unanswered");
+      if (upload.state == "error") notes.push("failed");
     }
+    if (upload.updateTagsState?.error) notes.push("tags-failed");
+    if (upload.poolsError) notes.push("pools-failed");
   } else if (record.similar) {
     kind = "search";
     state = record.similar.state;
-    error = record.similar.state == "error" ? record.similar.error : undefined;
-    postId = record.similar.state == "done" ? record.exactPostId : undefined;
+    if (state == "error") notes.push("search-failed");
+    postId = state == "done" ? record.exactPostId : undefined;
   } else {
     return undefined;
   }
+  if (!(kind == "import" ? IMPORT_STATES : SEARCH_STATES).includes(state)) return undefined;
   const result = record.similar?.state == "done" ? record.similar.result : undefined;
-  const similar = result
-    ? { exactPostId: result.exactPostId, similarPosts: result.similarPosts.slice(0, SIMILAR_MAX) }
-    : previous?.similar;
-  const warnings = [upload?.updateTagsState?.error, upload?.poolsError]
-    .map(safeDescription)
-    .filter((x): x is string => !!x);
+  const site = siteOf(post.name);
   return {
+    v: HISTORY_VERSION,
     id: ids.id,
-    scrapedId: ids.scrapedId,
+    scrapedId: ids.scrapedId && HASH.test(ids.scrapedId) ? ids.scrapedId : undefined,
     instanceId: record.instanceId,
     kind,
-    title: truncate(post.name ?? "", TITLE_MAX),
-    pageUrl: safePageUrl(post.pageUrl),
-    state,
-    postId,
-    similar: similar ? { ...similar, similarPosts: [...similar.similarPosts] } : undefined,
-    error: safeDescription(error),
-    warnings: warnings.length ? warnings : undefined,
-    startedAt: previous?.startedAt ?? now,
+    site,
+    pageUrl: pageLink(post, site, record),
+    state: state as HistoryEntry["state"],
+    postId: isPostId(postId) ? postId : undefined,
+    similar: storableSimilar(result ?? previous?.similar),
+    notes: storableNotes(notes),
+    startedAt: isNumber(previous?.startedAt) ? previous.startedAt : now,
     updatedAt: now,
-    revision: record.revision,
+    revision: isNumber(record.revision) ? record.revision : 0,
   };
 }
 
@@ -169,6 +259,12 @@ export function entryFromRecord(
 export function sameEntry(a: HistoryEntry | undefined, b: HistoryEntry | undefined): boolean {
   const strip = (e: HistoryEntry | undefined) => e && JSON.stringify({ ...e, startedAt: 0, updatedAt: 0, revision: 0 });
   return strip(a) === strip(b);
+}
+
+/** The text of an entry's notes, or of those among `which`, as one message. */
+export function notesText(entry: Pick<HistoryEntry, "notes">, which?: readonly HistoryNote[]): string | undefined {
+  const text = (entry.notes ?? []).filter((n) => !which || which.includes(n)).map((n) => NOTE_TEXT[n]);
+  return text.length ? text.join(" ") : undefined;
 }
 
 /**
@@ -186,19 +282,24 @@ export function recordFromEntry(entry: HistoryEntry, postKey: string): Operation
     const upload: PostUploadInfo = {
       state: (entry.state == "duplicate" ? "error" : entry.state) as PostUploadState,
     };
-    if (entry.error) upload.error = entry.error;
+    const error = notesText(entry, ["restarted", "unanswered", "failed"]);
+    if (error) upload.error = error;
     if (entry.state == "uploaded" && entry.postId) upload.instancePostId = entry.postId;
-    if (entry.warnings?.length) upload.poolsError = entry.warnings.join(" ");
+    const warnings = notesText(entry, ["tags-failed", "pools-failed"]);
+    if (warnings) upload.poolsError = warnings;
     record.upload = upload;
     if (entry.state == "duplicate" && entry.postId) record.exactPostId = entry.postId;
   } else if (entry.state == "error") {
-    record.similar = { state: "error", error: entry.error };
+    record.similar = { state: "error", error: notesText(entry, ["search-failed"]) };
   } else if (entry.state == "done" && entry.postId) {
     record.exactPostId = entry.postId;
   }
   // A search that did not finish is left out, so the popup can search again.
   if (entry.similar && entry.state != "interrupted" && entry.state != "searching") {
-    record.similar ??= { state: "done", result: { ...entry.similar } };
+    record.similar ??= {
+      state: "done",
+      result: { exactPostId: entry.similar.exactPostId, similarPosts: [...entry.similar.similarPosts] },
+    };
   }
   return record;
 }
@@ -229,50 +330,49 @@ export function describeEntry(entry: HistoryEntry): string {
   }
 }
 
-const isNumber = (x: unknown): x is number => typeof x == "number" && Number.isFinite(x);
-const isText = (x: unknown): x is string => typeof x == "string";
-
-/** A stored value as an entry, re-reduced, or undefined when it is not one. */
+/**
+ * A stored value as an entry in the current form, or undefined when it is not one. An
+ * entry of the first form (before version 2) keeps its outcome only: its title, page
+ * address and texts are dropped, since what they held cannot be checked now.
+ */
 export function readEntry(value: unknown): HistoryEntry | undefined {
   if (!value || typeof value != "object") return undefined;
   const v = value as Record<string, unknown>;
-  if (!isText(v.id) || !/^[0-9a-f]{64}$/.test(v.id) || !isText(v.instanceId)) return undefined;
+  if (!isText(v.id) || !HASH.test(v.id) || !isText(v.instanceId) || !INSTANCE_ID.test(v.instanceId)) return undefined;
   if (v.kind != "import" && v.kind != "search") return undefined;
   const states = v.kind == "import" ? IMPORT_STATES : SEARCH_STATES;
   if (!isText(v.state) || !states.includes(v.state)) return undefined;
   if (!isNumber(v.startedAt) || !isNumber(v.updatedAt) || !isNumber(v.revision)) return undefined;
-  const similar = v.similar as Record<string, unknown> | undefined;
-  const similarPosts = Array.isArray(similar?.similarPosts)
-    ? (similar!.similarPosts as Record<string, unknown>[])
-        .filter((x) => x && isNumber(x.postId) && isNumber(x.distance))
-        .slice(0, SIMILAR_MAX)
-        .map((x) => ({ postId: x.postId as number, distance: x.distance as number }))
-    : undefined;
-  const warnings = Array.isArray(v.warnings)
-    ? v.warnings
-        .filter(isText)
-        .map(safeDescription)
-        .filter((x): x is string => !!x)
-    : [];
+  const current = v.v === HISTORY_VERSION;
+  const site = current && isText(v.site) && SITES.includes(v.site) ? v.site : "";
+  let notes = current && Array.isArray(v.notes) ? storableNotes(v.notes) : undefined;
+  if (!current) {
+    // The first form's texts are replaced by the notes its state implies.
+    const implied: HistoryNote[] = [];
+    if (v.state == "unknown") implied.push(v.error == NOTE_TEXT.restarted ? "restarted" : "unanswered");
+    if (v.state == "error") implied.push(v.kind == "import" ? "failed" : "search-failed");
+    notes = storableNotes(implied);
+  }
   return {
+    v: HISTORY_VERSION,
     id: v.id,
-    scrapedId: isText(v.scrapedId) && /^[0-9a-f]{64}$/.test(v.scrapedId) ? v.scrapedId : undefined,
-    instanceId: truncate(v.instanceId, 100),
+    scrapedId: isText(v.scrapedId) && HASH.test(v.scrapedId) ? v.scrapedId : undefined,
+    instanceId: v.instanceId,
     kind: v.kind as HistoryEntry["kind"],
-    title: isText(v.title) ? truncate(v.title, TITLE_MAX) : "",
-    pageUrl: safePageUrl(isText(v.pageUrl) ? v.pageUrl : ""),
+    site,
+    pageUrl: site && isText(v.pageUrl) ? storableLink(v.pageUrl) : "",
     state: v.state as HistoryEntry["state"],
-    postId: isNumber(v.postId) ? v.postId : undefined,
-    similar: similarPosts
-      ? { exactPostId: isNumber(similar?.exactPostId) ? similar!.exactPostId : undefined, similarPosts }
-      : undefined,
-    error: isText(v.error) ? safeDescription(v.error) : undefined,
-    warnings: warnings.length ? warnings : undefined,
+    postId: isPostId(v.postId) ? v.postId : undefined,
+    similar: storableSimilar(v.similar),
+    notes,
     startedAt: v.startedAt,
     updatedAt: v.updatedAt,
     revision: v.revision,
   };
 }
+
+/** A value as storage keeps it, so that what is compared is what storage holds. */
+const asStored = (value: unknown) => JSON.stringify(value);
 
 /** The part of `browser.storage.local` the store uses. */
 export interface HistoryStorage {
@@ -283,7 +383,8 @@ export interface HistoryStorage {
 
 /**
  * The stored history. Only the background page writes it, through one queue, so writes
- * never overlap. Loading marks operations that a restart interrupted.
+ * never overlap. Loading marks operations that a restart interrupted, and rewrites what
+ * storage holds when it is not exactly the entries read from it.
  */
 export class HistoryStore {
   private entries: HistoryEntry[] = [];
@@ -305,21 +406,20 @@ export class HistoryStore {
       } catch (ex) {
         this.onError(ex);
       }
-      const read = Array.isArray(stored) ? stored.map(readEntry) : [];
-      const entries = read.filter((x): x is HistoryEntry => !!x);
-      let changed = entries.length != read.length;
+      const entries = (Array.isArray(stored) ? stored.map(readEntry) : []).filter((x): x is HistoryEntry => !!x);
       for (const entry of entries) {
         if (entry.state == "uploading") {
           entry.state = "unknown";
-          entry.error = RESTARTED_MESSAGE;
-          changed = true;
+          entry.notes = storableNotes(["restarted", ...(entry.notes ?? []).filter((n) => n != "unanswered")]);
         } else if (entry.state == "searching") {
           entry.state = "interrupted";
-          changed = true;
         }
       }
       this.entries = entries;
-      if (this.prune() || changed) this.save();
+      this.prune();
+      // Anything stored that is not exactly these entries, such as an older form or a
+      // value that is no entry, is replaced.
+      if (stored !== undefined && asStored(stored) !== asStored(this.entries)) this.save().catch(() => undefined);
     })();
     return this.loading;
   }
@@ -327,29 +427,35 @@ export class HistoryStore {
   /** The entries, newest first. */
   async list(): Promise<HistoryEntry[]> {
     await this.load();
-    if (this.prune()) this.save();
-    return [...this.entries].sort((a, b) => b.updatedAt - a.updatedAt).map((e) => structuredClone(e));
+    if (this.prune()) this.save().catch(() => undefined);
+    return [...this.entries].sort((a, b) => b.updatedAt - a.updatedAt).map((e) => readEntry(e)!);
   }
 
   async get(id: string): Promise<HistoryEntry | undefined> {
     await this.load();
     const entry = this.entries.find((e) => e.id == id);
-    return entry && structuredClone(entry);
+    return entry && readEntry(entry);
   }
 
-  /** Store an entry in place of the one with its ID. */
+  /**
+   * Store an entry in place of the one with its ID. What is stored is the entry read back
+   * (readEntry). Resolves once storage holds it; rejects when it could not be written.
+   */
   async put(entry: HistoryEntry): Promise<void> {
     await this.load();
-    this.entries = this.entries.filter((e) => e.id != entry.id);
-    this.entries.push(structuredClone(entry));
+    const checked = readEntry(entry);
+    if (!checked) throw new Error("Not a history entry.");
+    this.entries = this.entries.filter((e) => e.id != checked.id);
+    this.entries.push(checked);
     this.prune();
     await this.save();
   }
 
+  /** Remove every entry. Rejects, keeping the entries, when storage could not be cleared. */
   async clear(): Promise<void> {
     await this.load();
-    this.entries = [];
     await this.enqueue(() => this.storage.remove(HISTORY_KEY));
+    this.entries = [];
   }
 
   /** Remove the entries of instances the options no longer list. */
@@ -372,12 +478,14 @@ export class HistoryStore {
   }
 
   private save(): Promise<void> {
-    const snapshot = structuredClone(this.entries);
+    const snapshot = JSON.parse(asStored(this.entries));
     return this.enqueue(() => this.storage.set({ [HISTORY_KEY]: snapshot }));
   }
 
+  /** Run a write after those before it. Its result rejects if it fails; the queue goes on. */
   private enqueue(write: () => Promise<void>): Promise<void> {
-    this.writes = this.writes.then(write).catch((ex) => this.onError(ex));
-    return this.writes;
+    const result = this.writes.then(write);
+    this.writes = result.catch((ex) => this.onError(ex));
+    return result;
   }
 }
