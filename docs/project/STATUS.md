@@ -15,16 +15,11 @@
 
 ## In progress
 
-- Committed locally, not pushed:
-  - [T-012](TASKS.md#t-012)'s design (2026-12-11):
-    [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design), [DEC-009](DECISIONS.md#dec-009),
-    amended after review rounds 1 and 2 (2026-12-11);
-  - [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11), corrected
-    after review rounds 1 and 2 (2026-12-11).
-  - **Review round 2** (2026-12-11) approved T-014 and kept two Critical findings open on
-    T-012 and T-013: the page link and the retry's source search. Their corrections, with
-    T-013's other open findings, wait for round 3.
-  - **Firefox harness:** it passes all 25 checks with the round 2 corrections (2026-12-11).
+- [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11), corrected after
+  review rounds 1 to 3; committed locally, not pushed. Round 3 (2026-12-11) approved
+  T-012's design and kept one Critical finding open on T-013: the retry took provenance
+  from a staging that was not its own. Its correction, with two non-blocking findings,
+  waits for round 4. The Firefox harness passes all 25 checks.
 - [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016), defined 2026-12-11 from T-014's
   review: T-014's two open limits, and addresses kept out of the console and
   notifications. Both Ready, before the signed release.
@@ -68,6 +63,10 @@
   source; an expired staged file is staged again once. Verified in Firefox; approved in
   round 2 of the combined review ([record](reviews/T-008.md)); pushed. Accepted limit: a
   redirected content fetch sends no automatic source.
+- [T-012](COMPLETED_TASKS.md#t-012) — the design of the persistent history and safe
+  retry ([ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design),
+  [DEC-009](DECISIONS.md#dec-009) and its two amendments). Approved in round 3
+  ([record](reviews/T-012.md)). Committed locally, not pushed.
 - [T-014](COMPLETED_TASKS.md#t-014) — the user can choose the image to import from the
   page's images; a chosen image gets its own key, and a staged file is reused only for the
   address it was staged from. Approved in round 2, the final pass
@@ -76,9 +75,8 @@
 
 ## Next
 
-1. Review round 3 of T-012's design and T-013 ([DEC-008](DECISIONS.md#dec-008)). When it
-   passes, Phase 4's exit criteria are checked and the work is pushed with the
-   maintainer's approval.
+1. Review round 4 of T-013 ([DEC-008](DECISIONS.md#dec-008)). When it passes, Phase 4's
+   exit criteria are checked and the work is pushed with the maintainer's approval.
 2. [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016), before the signed release.
 3. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
