@@ -8,10 +8,35 @@ import { BrowserCommand } from "~/models";
     return scraper.scrapeDocument(document, true);
   }
 
+  /**
+   * Images and videos on the page, with their natural size when loaded, and links straight
+   * to image or video files, for choosing another image to import (T-014).
+   */
+  function listImages(): { url: string; width?: number; height?: number }[] {
+    const found: { url: string; width?: number; height?: number }[] = [];
+    for (const img of Array.from(document.images)) {
+      const url = img.currentSrc || img.src;
+      if (url) found.push({ url, width: img.naturalWidth || undefined, height: img.naturalHeight || undefined });
+    }
+    for (const video of Array.from(document.querySelectorAll("video"))) {
+      const url = video.currentSrc || video.src;
+      if (url) found.push({ url, width: video.videoWidth || undefined, height: video.videoHeight || undefined });
+      for (const source of Array.from(video.querySelectorAll("source"))) {
+        if (source.src) found.push({ url: source.src });
+      }
+    }
+    for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
+      if (/\.(jpe?g|png|gif|webp|avif|bmp|mp4|webm)([?#]|$)/i.test(link.href)) found.push({ url: link.href });
+    }
+    return found.slice(0, 500);
+  }
+
   async function messageHandler(cmd: BrowserCommand): Promise<any> {
     switch (cmd.name) {
       case "grab_post":
         return grabPost();
+      case "list_images":
+        return listImages();
     }
   }
 

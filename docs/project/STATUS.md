@@ -15,9 +15,11 @@
 
 ## In progress
 
-- [T-012](TASKS.md#t-012)'s design is written (2026-12-11) and waiting for review:
-  [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design),
-  [DEC-009](DECISIONS.md#dec-009). Committed locally, not pushed.
+- Waiting for review, committed locally, not pushed:
+  - [T-012](TASKS.md#t-012)'s design (2026-12-11):
+    [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design), [DEC-009](DECISIONS.md#dec-009);
+  - [T-014](TASKS.md#t-014), choosing the image (2026-12-11). The Firefox harness passes
+    all 21 scenarios, the new `choose-image` among them.
 
 ## Completed
 

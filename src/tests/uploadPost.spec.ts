@@ -14,6 +14,8 @@ import {
 } from "~/models";
 import { describeCategoryProgress } from "~/tagCategories";
 import { tagPath } from "~/api/paths";
+import { postKeyOf } from "~/operations";
+import { chooseImage } from "~/imageChoice";
 
 // These tests drive the background page's upload handler through its message listener,
 // with the extension APIs and the szurubooru API replaced by in-memory fakes.
@@ -1199,5 +1201,81 @@ describe("operations kept in the background page (T-011)", () => {
       expect(instance.createPost.mock.calls[0][1]).toBe("from-search");
       expect((instance.createPost.mock.calls[0][2] as { source: string }).source).toBe("https://booru.example/posts/7");
     });
+  });
+});
+
+describe("importing an image the user chose (T-014)", () => {
+  const send = (name: string, data: unknown) => ext.listener?.(new BrowserCommand(name as never, data)) as Promise<any>;
+  // Each test has its own page: the background page keeps staged files by key across tests.
+  let PAGE = "";
+  const SCRAPED = "https://source.example/sample.jpg";
+  const CHOSEN = "https://cdn.example/original.png";
+
+  function scrapedThenChosen(): ScrapedPostDetails {
+    PAGE = `https://source.example/post/${Math.random()}`;
+    const post = Object.assign(scrapedPost([]), {
+      name: "[engine] Post 1",
+      pageUrl: PAGE,
+      contentUrl: SCRAPED,
+      uploadMode: "content",
+      source: `${PAGE}\n${CHOSEN}`,
+      fetchedUrls: [SCRAPED],
+      contentType: "image",
+    });
+    post.key = postKeyOf(PAGE, SCRAPED, post.name);
+    post.scrapedKey = post.key;
+    return post;
+  }
+
+  it("stages and creates the post from the chosen image, never sending it as the source", async () => {
+    const post = scrapedThenChosen();
+    chooseImage(post, CHOSEN);
+
+    const info = await upload(post);
+
+    expect(info).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
+    expect(instance.uploadTempFile).toHaveBeenCalledTimes(1);
+    expect(instance.uploadTempFile.mock.calls[0][0]).toBe(CHOSEN);
+    expect((instance.createPost.mock.calls[0][2] as { source: string }).source).toBe(PAGE);
+  });
+
+  it("keeps the operation under the chosen image's key, found again by the scraped key", async () => {
+    const post = scrapedThenChosen();
+    chooseImage(post, CHOSEN);
+    await upload(post);
+
+    const records = await send("get_operations", new GetOperationsCommandData([site.id], [post.scrapedKey]));
+
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      postKey: postKeyOf(PAGE, CHOSEN, post.name),
+      scrapedKey: post.scrapedKey,
+      chosenContentUrl: CHOSEN,
+      upload: { state: "uploaded", instancePostId: POST_ID },
+    });
+  });
+
+  it("never uses the file staged for the page's image", async () => {
+    const post = scrapedThenChosen();
+    await send("find_similar", new FindSimilarCommandData(post, site));
+    expect(instance.uploadTempFile.mock.calls[0][0]).toBe(SCRAPED);
+
+    chooseImage(post, CHOSEN);
+    await upload(post);
+
+    expect(instance.uploadTempFile).toHaveBeenCalledTimes(2);
+    expect(instance.uploadTempFile.mock.calls[1][0]).toBe(CHOSEN);
+    expect(instance.createPost.mock.calls[0][1]).not.toBe(instance.uploadTempFile.mock.results[0].value);
+  });
+
+  it("lets the instance fetch a chosen image in URL mode, still leaving it out of the source", async () => {
+    const post = Object.assign(scrapedThenChosen(), { uploadMode: "url" });
+    chooseImage(post, CHOSEN);
+
+    await upload(post);
+
+    expect(instance.uploadTempFile).not.toHaveBeenCalled();
+    expect(instance.createPost.mock.calls[0][0]).toMatchObject({ contentUrl: CHOSEN });
+    expect((instance.createPost.mock.calls[0][2] as { source: string }).source).toBe(PAGE);
   });
 });

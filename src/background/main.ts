@@ -41,9 +41,20 @@ browser.notifications.onClicked.addListener((url) => {
 /** Operations whose results outlive the popup (ARCHITECTURE §3a). */
 const registry = new OperationRegistry();
 
-/** Change an operation and tell any open popup. No popup being open is not an error. */
-function publish(instanceId: string, postKey: string, change: (record: OperationRecord) => void): OperationRecord {
-  const record = registry.update(instanceId, postKey, change);
+/**
+ * Change a post's operation and tell any open popup. No popup being open is not an error.
+ * The record notes an image the user chose, so that a reopened popup shows it (T-014).
+ */
+function publish(
+  instanceId: string,
+  post: Pick<ScrapedPostDetails, "key" | "scrapedKey" | "chosenContentUrl">,
+  change: (record: OperationRecord) => void,
+): OperationRecord {
+  const record = registry.update(instanceId, post.key, (r) => {
+    if (post.scrapedKey && post.scrapedKey != post.key) r.scrapedKey = post.scrapedKey;
+    if (post.chosenContentUrl) r.chosenContentUrl = post.chosenContentUrl;
+    change(r);
+  });
   browser.runtime.sendMessage(new BrowserCommand("operation_updated", snapshot(record))).catch(() => undefined);
   return record;
 }
@@ -102,7 +113,7 @@ async function stagedFile(szuru: SzurubooruApi, post: ScrapedPostDetails, instan
       },
       marker ? { [REFERRER_MARKER]: marker } : undefined,
     );
-    const record = publish(instanceId, post.key, (r) => {
+    const record = publish(instanceId, post, (r) => {
       r.contentToken = result.token;
       r.fetchedUrls = [...new Set([...(r.fetchedUrls ?? []), ...fetched.urls])];
       r.fetchChainIncomplete = r.fetchChainIncomplete || fetched.incomplete || undefined;
@@ -132,7 +143,7 @@ async function uploadPost(data: PostUploadCommandData) {
     state: "uploading",
   };
   const pushInfo = () =>
-    publish(instanceId, post.key, (r) => {
+    publish(instanceId, post, (r) => {
       r.upload = { ...info };
     });
 
@@ -247,7 +258,7 @@ async function uploadPost(data: PostUploadCommandData) {
     console.error(`Couldn't upload post: ${describeError(ex)}`);
     if (ex?.name == "PostAlreadyUploadedError") {
       const otherPostId = (ex as PostAlreadyUploadedError).otherPostId;
-      publish(instanceId, post.key, (r) => {
+      publish(instanceId, post, (r) => {
         r.exactPostId = otherPostId;
       });
       // We don't set an error message, because we have a different message for posts that are already uploaded.
@@ -297,7 +308,7 @@ async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecor
     (current.similar.state == "done" && current.upload?.state == "unknown");
   if (current && !searchAgain) return snapshot(current);
 
-  publish(instanceId, post.key, (r) => {
+  publish(instanceId, post, (r) => {
     r.similar = { state: "searching" };
   });
   const szuru = SzurubooruApi.createFromConfig(data.selectedSite, data.timeouts);
@@ -310,7 +321,7 @@ async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecor
       if (ex?.name != "MissingOrExpiredRequiredFileError") throw ex;
       res = await szuru.reverseSearchToken((await stagedFile(szuru, post, instanceId, true)).token);
     }
-    record = publish(instanceId, post.key, (r) => {
+    record = publish(instanceId, post, (r) => {
       r.similar = {
         state: "done",
         result: {
@@ -322,7 +333,7 @@ async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecor
     });
   } catch (ex: unknown) {
     console.error(`Couldn't reverse search: ${describeError(ex)}`);
-    record = publish(instanceId, post.key, (r) => {
+    record = publish(instanceId, post, (r) => {
       r.similar = { state: "error", error: getErrorMessage(ex) };
     });
   }

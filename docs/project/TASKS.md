@@ -111,7 +111,7 @@ maintainer's delegation as [DEC-009](DECISIONS.md#dec-009). Against the criteria
 
 ## T-014 — Let the user choose the image to import
 
-**Status:** Ready
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-011
@@ -131,6 +131,68 @@ maintainer's delegation as [DEC-009](DECISIONS.md#dec-009). Against the criteria
 - Unit tests cover the choice, and the Firefox harness covers one import with a
   corrected image.
 - No new permission is requested.
+
+### Implementation record — 2026-12-11
+
+Described in [ARCHITECTURE §3](ARCHITECTURE.md#arch-flows) ("Choosing the image").
+
+**The chooser.** Under the post list, "Choose another image" lists the page's other images
+and videos, largest first, and accepts an address.
+- **The list** comes from the content script's new `list_images` message. It includes
+  links straight to image files and leaves out images under 32 pixels a side.
+- **An address** is made absolute against the page. Only `http` and `https` without
+  credentials are accepted, each refusal with a message.
+- **After choosing,** the popup says "Importing an image you chose." and offers "Use the
+  page's image".
+- **The code:** `src/imageChoice.ts`, `src/contentScripts/index.ts` and `PopupMain.vue`.
+
+**Same path as a scraped image.**
+- **Upload:** the post's content URL is replaced. Content mode stages the chosen file;
+  URL mode lets the instance fetch it, with the same instance checks and duplicate
+  detection.
+- **Results:** they belonged to the other image, so they are cleared, and the post gets
+  a key from the chosen address. A file staged for the page's image is therefore never
+  used for the chosen one.
+- **Source:** the chosen address is recorded as fetched, so it is never sent as the
+  post's source.
+  - This is stricter than the criterion's "unless the user sets it". Since T-008, every
+    fetched URL is left out of a new post's source, even one the user typed. Relaxing
+    that for typed entries would change a reviewed security rule, so it was left as it is.
+
+**Shown again.** The operation record keeps the scrape's key and the chosen address, in
+memory only. `get_operations` finds it from the page, and a reopened popup switches the
+post to the chosen image when that operation is the newest. After the user chooses
+themselves, nothing is switched.
+
+**Errors the user can act on.**
+- The popup's HEAD request now treats an error status as a failure, except 405 and 501,
+  which mean the server refuses HEAD.
+- A missing chosen image shows "Couldn't load the image at this address: The address
+  answered HTTP 404. Check the address, or choose another image."
+- The same check stops a missing `extraContentUrl` from replacing a scraped post's
+  content URL, which it used to do.
+
+**Tests.**
+- `src/tests/imageChoice.spec.ts`:
+  - address parsing and refusals;
+  - the offered list: duplicates, schemes, tiny images, order and limit;
+  - labels and video detection;
+  - choosing, going back, and the source filter;
+  - the reopened popup's switch, and its absence after the user's own choice.
+- `src/tests/uploadPost.spec.ts`, against the background page:
+  - the chosen file staged and sent, its address left out of the source;
+  - the record found again by the scraped key;
+  - the page image's staged file never reused;
+  - URL mode.
+- **Results:** unit tests 185 passed. eslint, prettier and the build pass. `web-ext lint`
+  gives 0 errors, 12 warnings and 1 notice, as at the baseline. The manifest is
+  unchanged.
+- **Firefox harness:** the new `choose-image` scenario passed against the development
+  instance. On a page with two images it:
+  - listed the one the page reader did not take, and imported it;
+  - checked that the post stores that file's checksum, with only the page as its source;
+  - reopened the popup and found the import shown with the chosen image;
+  - checked the messages for a `file:` address and for a missing image.
 
 <a id="t-008"></a>
 

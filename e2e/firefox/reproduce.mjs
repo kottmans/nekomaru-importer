@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { EXT, TEST_ADDON_ID, TEST_UUID, launch } from "./bidi.mjs";
-import { startPageServer, startProxy } from "./fixtures.mjs";
+import { png, sha1, startPageServer, startProxy } from "./fixtures.mjs";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -172,7 +172,7 @@ async function watch(tab, seconds, every = 1) {
   }
   return { last: seen.at(-1).text, all: seen.map((s) => `t+${s.t}s "${s.text}"`).join(", ") };
 }
-const newest = async () => (await api("GET", "posts/?limit=1&fields=id,source,tags", tokenAuth)).results[0];
+const newest = async () => (await api("GET", "posts/?limit=1&fields=id,source,tags,checksum", tokenAuth)).results[0];
 const rules = (list) => (proxy.state.rules = list);
 const uploaded = (text) => /Uploaded post \d+/.test(text);
 
@@ -515,6 +515,86 @@ const scenarios = {
       "T-008",
       typed == "artist" && pageKept && !imagePage.source,
       `typed tag category ${typed}; page post source ${post.source}; image-page post source ${JSON.stringify(imagePage.source)}`,
+    );
+  },
+
+  async "choose-image"() {
+    // T-014: the page shows two images; the user imports the one the page reader did not take.
+    rules([]);
+    const n = RUN * 100 + ++pageNumber;
+    const other = n + 50;
+    await ff.navigate(pageTab, `${pages.origin}/page/${n}.html?also=${other}`);
+    let tab = await openPopup();
+    await click(tab, "Choose another image");
+    for (let i = 0; i < 50 && !(await ff.eval(tab, `!!document.querySelector("#image-choice-list option")`)); i++) {
+      await sleep(100);
+    }
+    const listed = await ff.eval(
+      tab,
+      `[...document.querySelectorAll("#image-choice-list option")].map((o) => o.text.trim())`,
+    );
+    const scrapedUrl = await withStore(tab, `return post.contentUrl;`);
+    const chosenUrl = await ff.eval(tab, `document.querySelector("#image-choice-list")?.value ?? ""`);
+    const chosenN = Number(/\/img\/(\d+)\.png$/.exec(chosenUrl)?.[1]);
+    const scrapedN = Number(/\/img\/(\d+)\.png$/.exec(scrapedUrl)?.[1]);
+    await click(tab, "Use this image");
+    await sleep(1500);
+    const chosenShown = await ff.eval(tab, `document.querySelector(".image-choice")?.innerText ?? ""`);
+    await click(tab, "Import");
+    const seen = await until(tab, 10, uploaded);
+    await ff.close(tab);
+    const post = await newest();
+    const right =
+      [n, other].includes(chosenN) &&
+      [n, other].includes(scrapedN) &&
+      chosenN != scrapedN &&
+      post.checksum == sha1(png(chosenN));
+    const noImageSource = !(post.source ?? "").includes("/img/");
+
+    // Reopened, the popup shows the import with the image it used.
+    tab = await openPopup();
+    const reopened = await watch(tab, 3);
+    const reopenedChoice = await ff.eval(tab, `document.querySelector(".image-choice")?.innerText ?? ""`);
+    const reopenedImage = await withStore(tab, `return post.contentUrl;`);
+
+    // An address that is not an image is refused with a message the user can act on.
+    await click(tab, "Choose another image");
+    await ff.eval(
+      tab,
+      `(() => { const i = document.querySelector("#image-choice-address");
+        i.value = "file:///etc/hostname"; i.dispatchEvent(new Event("input")); return true; })()`,
+    );
+    await click(tab, "Use this address");
+    await sleep(500);
+    const refused = await ff.eval(tab, `document.querySelector(".image-choice-error")?.innerText ?? ""`);
+    await ff.eval(
+      tab,
+      `(() => { const i = document.querySelector("#image-choice-address");
+        i.value = "/img/missing.png"; i.dispatchEvent(new Event("input")); return true; })()`,
+    );
+    await click(tab, "Use this address");
+    await sleep(2500);
+    const unreachable = await ff.eval(tab, `document.querySelector(".image-choice-error")?.innerText ?? ""`);
+    await ff.close(tab);
+
+    check(
+      "choose-image",
+      "T-014",
+      listed.length == 1 &&
+        /an image you chose/.test(chosenShown) &&
+        uploaded(seen.last) &&
+        right &&
+        noImageSource &&
+        uploaded(reopened.last) &&
+        /an image you chose/.test(reopenedChoice) &&
+        reopenedImage == chosenUrl &&
+        /Only http and https/.test(refused) &&
+        /Couldn't load the image at this address/.test(unreachable),
+      `page reader took image ${scrapedN}; listed ${JSON.stringify(listed)}; chose image ${chosenN}; ` +
+        `then "${chosenShown.replace(/\s+/g, " ")}"; ${seen.all}; post ${post.id} ` +
+        `stores the ${right ? "chosen" : "WRONG"} file, source ${JSON.stringify(post.source)}; reopened: ` +
+        `${reopened.all}, image ${reopenedImage.split("/").pop()}; "file:" address: "${refused}"; ` +
+        `missing image: "${unreachable}"`,
     );
   },
 };

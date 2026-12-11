@@ -15,6 +15,13 @@ export interface SimilarState {
 export interface OperationRecord {
   instanceId: string;
   postKey: string;
+  /** The key from the scrape, when the user chose another image (T-014). */
+  scrapedKey?: string;
+  /**
+   * The image the user chose. Kept in memory only, never in the history: it may be a
+   * signed address (ARCHITECTURE §3b).
+   */
+  chosenContentUrl?: string;
   upload?: PostUploadInfo;
   similar?: SimilarState;
   /** The staged content's token on this instance. */
@@ -66,9 +73,14 @@ export class OperationRegistry {
     return record;
   }
 
+  /** The records of these posts, also those made with an image chosen in place of theirs. */
   find(instanceIds: readonly string[], postKeys: readonly string[]): OperationRecord[] {
     this.prune();
-    return [...this.records.values()].filter((r) => instanceIds.includes(r.instanceId) && postKeys.includes(r.postKey));
+    return [...this.records.values()].filter(
+      (r) =>
+        instanceIds.includes(r.instanceId) &&
+        (postKeys.includes(r.postKey) || (!!r.scrapedKey && postKeys.includes(r.scrapedKey))),
+    );
   }
 
   private prune() {

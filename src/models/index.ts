@@ -71,6 +71,12 @@ export class ScrapedPostDetails {
    * it, so that a reopened popup finds them (see ~/operations).
    */
   key = "";
+  /** The key from the scrape; `key` changes when the user chooses another image (T-014). */
+  scrapedKey = "";
+  /** The image the user chose in place of the scraped one (see ~/imageChoice). */
+  chosenContentUrl?: string;
+  /** What the page reader found, while another image is chosen. */
+  scraped?: import("~/imageChoice").ScrapedContent;
   name = "";
   tags: TagDetails[] = [];
   pools: PoolDetails[] = [];
@@ -177,6 +183,7 @@ export type BrowserCommandName =
   | "fetch"
   | "find_similar"
   | "get_operations"
+  | "list_images"
   | "operation_updated";
 
 export class BrowserCommand<T = any> {

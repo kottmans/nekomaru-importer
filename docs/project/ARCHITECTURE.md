@@ -64,6 +64,28 @@ pinned in `package.json`.
 5. Every change is kept in the background page's operation registry and broadcast as
    `operation_updated`; an open popup applies the updates whose post key it holds.
 
+**Choosing the image (T-014, REQ-027).** Under the post list, "Choose another image" opens
+a chooser. The images come from the content script (`list_images`): the page's images and
+videos with their natural sizes, and links straight to image or video files. Images under
+32 pixels a side are left out, and the list holds at most 50, largest first. The user can
+also enter an address, made absolute against the page; only `http` and `https` without a
+user name or password are accepted (`src/imageChoice.ts`).
+
+Choosing an image:
+- replaces the post's content URL and type, and forgets its size, its results and its
+  staged file, which belonged to the other image;
+- records the address as fetched, so it is never sent as the source (T-008);
+- gives the post a new key from the chosen address, so its operations and staged file
+  are its own. `scrapedKey` keeps the scrape's key;
+- reads the address's details with the popup's HEAD request. A failure is shown as
+  "Couldn't load the image at this address: … Check the address, or choose another
+  image." The import can still be tried.
+
+The HEAD request now treats an error status as a failure, except 405 and 501, which a
+server that refuses HEAD sends. Before, a missing `extraContentUrl` replaced the content
+URL. "Use the page's image" goes back to what the page reader found. The chosen image
+then goes through the same staging, upload and duplicate checks as a scraped one.
+
 **Find Similar.** The popup sends `find_similar`; the background page stages the content
 if needed (in "url" mode by asking the instance to download it, `POST /uploads` with
 `contentUrl`; in "content" mode by fetching and sending the bytes), calls
@@ -98,7 +120,11 @@ today), the Find Similar state and result, the staged content token with every U
 it, and the exact duplicate's post ID. The token and its fetched URLs are kept and given
 out together; a token is reused only from this record. A post is identified by a key made when it is scraped, from its page
 URL and its scraped content URL, so a popup that scrapes the same page again finds the same
-records; the random `ScrapedPostDetails.id` is no longer used for matching. The registry
+records; the random `ScrapedPostDetails.id` is no longer used for matching. A post imported
+with an image the user chose (T-014) has a key from that image. Its record also keeps the
+scrape's key and the chosen address, in memory only. `get_operations` finds a record by
+either key. A popup opened later switches the post to the chosen image when that image's
+record is the newest for the post. The registry
 is in memory (Firefox keeps an MV2 background page loaded) and bounded: the 200 most
 recent records, each kept for 24 hours. A browser restart or add-on reload loses it;
 persistent history is Phase 4.
@@ -176,6 +202,7 @@ page, through one queue so that writes never overlap.
 | Field | Content |
 |---|---|
 | `id` | SHA-256 of the instance ID and the post key (§3a), in hex. Matches a later scrape of the page without storing the content URL |
+| `scrapedId` | For an image the user chose (T-014): the same hash of the scrape's key, so that the entry is found from the page. The chosen address is not stored |
 | `instanceId` | The instance's ID from the configuration. Its address is looked up when the entry is shown, never stored again |
 | `kind` | `import` or `search` |
 | `title` | The post's name in the popup, at most 200 characters |

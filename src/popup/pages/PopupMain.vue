@@ -27,6 +27,15 @@ import { describeError } from "~/logging";
 import { describeTagImport } from "~/tagImport";
 import { recordFetch } from "~/attribution";
 import { applyRecord, postKeyOf, type OperationRecord } from "~/operations";
+import {
+  chooseImage,
+  imageCandidates,
+  imageLabel,
+  parseImageAddress,
+  restoreRecords,
+  useScrapedImage,
+  type FoundImage,
+} from "~/imageChoice";
 
 const pop = usePopupStore();
 const enableAutoSearch = ref(true);
@@ -135,6 +144,7 @@ async function grabPost() {
       vm.name = `[${result.engine}] ${name}`;
       // Before fetchPostsInfo can change contentUrl, so that every scrape gives the same key.
       vm.key = postKeyOf(vm.pageUrl, vm.contentUrl, vm.name);
+      vm.scrapedKey = vm.key;
 
       if (!cfg.value.addAllParsedTags) {
         vm.tags.splice(0);
@@ -195,21 +205,96 @@ async function grabPost() {
   }
 }
 
-async function restoreOperations() {
+async function restoreOperations(switchImages = true) {
   try {
     const records: OperationRecord[] | undefined = await browser.runtime.sendMessage(
       new BrowserCommand(
         "get_operations",
         new GetOperationsCommandData(
           cfg.value.sites.map((x) => x.id),
-          pop.posts.map((x) => x.key),
+          [...new Set(pop.posts.flatMap((x) => [x.key, x.scrapedKey]).filter(Boolean))],
         ),
       ),
     );
-    for (const record of records ?? []) applyRecord(pop.posts, record);
+    // A post last imported with an image the user chose shows that image (T-014).
+    restoreRecords(pop.posts, records ?? [], switchImages);
   } catch (ex) {
     console.error(`Couldn't read earlier operations: ${describeError(ex)}`);
   }
+}
+
+// ---------- choosing the image (T-014, REQ-027) ----------
+const imageChoiceOpen = ref(false);
+const foundImages = ref<FoundImage[]>([]);
+const listedImage = ref("");
+const typedImageAddress = ref("");
+const imageChoiceError = ref("");
+const imageChoiceBusy = ref(false);
+const imageOptions = computed(() =>
+  pop.selectedPost ? imageCandidates(foundImages.value, pop.selectedPost.contentUrl) : [],
+);
+
+/** Show the chooser, with the images the content script finds on the page. */
+async function openImageChoice() {
+  imageChoiceOpen.value = true;
+  imageChoiceError.value = "";
+  const found: FoundImage[] = [];
+  try {
+    for (const tabId of await getSelectedTabIds()) {
+      const images: FoundImage[] | undefined = await browser.tabs.sendMessage(tabId, new BrowserCommand("list_images"));
+      found.push(...(images ?? []));
+    }
+  } catch (ex) {
+    console.error(`Couldn't list the page's images: ${describeError(ex)}`);
+  }
+  foundImages.value = found;
+  listedImage.value = imageOptions.value[0]?.url ?? "";
+}
+
+/**
+ * Use the image at `url` for the selected post. Its details are read as for a scraped
+ * image; when that fails the user is told, and can still import it or choose another.
+ */
+async function useImage(url: string) {
+  const post = pop.selectedPost;
+  if (!post) return;
+  imageChoiceError.value = "";
+  imageChoiceBusy.value = true;
+  try {
+    chooseImage(post, url);
+    const error = await updatePostWithRemoteInfo(post, url);
+    if (error) {
+      const reason = /[.!?]$/.test(error) ? error : `${error}.`;
+      imageChoiceError.value = `Couldn't load the image at this address: ${reason} Check the address, or choose another image.`;
+    }
+    await restoreOperations(false);
+    if (cfg.value.autoSearchSimilar) findSimilar(post);
+  } finally {
+    imageChoiceBusy.value = false;
+  }
+}
+
+function useListedImage() {
+  if (listedImage.value) useImage(listedImage.value);
+}
+
+function useTypedImage() {
+  const parsed = parseImageAddress(typedImageAddress.value, pop.selectedPost?.pageUrl);
+  if ("error" in parsed) {
+    imageChoiceError.value = parsed.error;
+    return;
+  }
+  typedImageAddress.value = "";
+  useImage(parsed.url);
+}
+
+async function usePageImage() {
+  const post = pop.selectedPost;
+  if (!post) return;
+  imageChoiceError.value = "";
+  useScrapedImage(post);
+  await restoreOperations(false);
+  if (cfg.value.autoSearchSimilar) findSimilar(post);
 }
 
 async function upload() {
@@ -356,7 +441,8 @@ async function loadTagCounts() {
   }
 }
 
-async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: string) {
+/** Read the content's size and type; the reason it failed, or undefined when it worked. */
+async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: string): Promise<string | undefined> {
   // We are missing cookies/etc which means that the request might fail.
   // If you want access to the cookies/session/etc then you need to execute this code inside the content script.
   try {
@@ -365,6 +451,11 @@ async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: st
     // slow source site cannot hold up the popup (T-011).
     const res = await headWithDeadline(contentUrl, cfg.value.timeouts?.fetch ?? defaultTimeouts.fetch);
     recordFetch(post, contentUrl, res.url, res.redirected);
+    // A missing file must not become the content (T-014). Servers that refuse HEAD say
+    // nothing about the file, so 405 and 501 are not failures.
+    if (!res.ok && res.status != 405 && res.status != 501) {
+      throw new Error(`The address answered HTTP ${res.status}.`);
+    }
     const size = res.headers.get("Content-Length");
     const type = res.headers.get("Content-Type");
 
@@ -393,10 +484,10 @@ async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: st
       post.contentUrl = res.url;
     }
 
-    return true;
+    return undefined;
   } catch (ex) {
     console.error(`Couldn't read the content's details: ${describeError(ex)}`);
-    return false;
+    return getErrorMessage(ex);
   }
 }
 
@@ -406,7 +497,7 @@ async function fetchPostsInfo() {
       let ok = false;
       if (post.extraContentUrl) {
         // Prioritize info from extraContentUrl.
-        ok = await updatePostWithRemoteInfo(post, post.extraContentUrl);
+        ok = (await updatePostWithRemoteInfo(post, post.extraContentUrl)) === undefined;
       }
       if (!ok) {
         // Fall back to normal contentUrl if we can't get the data from the extraContentUrl.
@@ -667,6 +758,42 @@ useDark();
             {{ post.name }} &#160;-&#160; {{ getPostInfoSummary(post) }}
           </option>
         </select>
+      </div>
+
+      <div class="popup-section image-choice">
+        <div v-if="pop.selectedPost.chosenContentUrl" class="section-row">
+          <span>Importing an image you chose.</span>
+          <button @click="usePageImage">Use the page's image</button>
+        </div>
+        <button v-if="!imageChoiceOpen" @click="openImageChoice">Choose another image</button>
+        <template v-else>
+          <div class="section-row">
+            <label for="image-choice-list" class="section-label">Images on the page</label>
+            <div v-if="imageOptions.length" style="display: flex; gap: 5px">
+              <select id="image-choice-list" v-model="listedImage">
+                <option v-for="image in imageOptions" :key="image.url" :value="image.url">
+                  {{ imageLabel(image) }}
+                </option>
+              </select>
+              <button :disabled="imageChoiceBusy || !listedImage" @click="useListedImage">Use this image</button>
+            </div>
+            <span v-else id="image-choice-list">No other images found on the page.</span>
+          </div>
+          <div class="section-row">
+            <label for="image-choice-address" class="section-label">Image address</label>
+            <div style="display: flex; gap: 5px">
+              <input
+                id="image-choice-address"
+                v-model="typedImageAddress"
+                type="url"
+                placeholder="https://…"
+                @keydown.enter.prevent="useTypedImage"
+              />
+              <button :disabled="imageChoiceBusy" @click="useTypedImage">Use this address</button>
+            </div>
+          </div>
+        </template>
+        <div v-if="imageChoiceError" class="bg-danger image-choice-error" role="alert">{{ imageChoiceError }}</div>
       </div>
 
       <div class="popup-section">

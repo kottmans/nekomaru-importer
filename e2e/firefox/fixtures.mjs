@@ -38,7 +38,8 @@ function listen(server) {
 }
 
 /**
- * /page/<n>.html shows the image /img/<n>.png. Every image served is remembered, and every
+ * /page/<n>.html shows the image /img/<n>.png, and with ?also=<m> the image /img/<m>.png
+ * after it (T-014). Every image served is remembered, and every
  * image request is logged with its method, its Referer and whether it carried a header
  * named X-Nekomaru-*. With `state.hangHead` set, HEAD requests for images get no answer.
  */
@@ -66,8 +67,10 @@ export async function startPageServer() {
     const n = Number(m[2]);
     let body, type;
     if (m[1] == "page") {
+      const also = /[?&]also=(\d+)/.exec(req.url)?.[1];
       body = Buffer.from(
-        `<!doctype html><title>Page ${n}</title><h1>Page ${n}</h1><img src="/img/${n}.png" width="96" height="96">`,
+        `<!doctype html><title>Page ${n}</title><h1>Page ${n}</h1><img src="/img/${n}.png" width="96" height="96">` +
+          (also ? `<p>Another image</p><img src="/img/${also}.png" width="96" height="96">` : ""),
       );
       type = "text/html; charset=utf-8";
     } else {
