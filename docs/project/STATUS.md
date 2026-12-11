@@ -15,14 +15,11 @@
 
 ## In progress
 
-- Built on 2026-12-11, committed locally, not pushed. Review round 1 (2026-12-11)
-  requested changes to both; their corrections wait for round 2 together with nekomaru's
-  T-034 and T-035:
-  - [T-015](TASKS.md#t-015): a refused HEAD request keeps the address asked for, a
-    chosen image's key can no longer equal a scraped one, and an outcome stored under
-    its earlier key comes back as one to check;
-  - [T-016](TASKS.md#t-016): no scraped, content or fetched address in the console or the
-    upload notification; the content script is built without any console call.
+- [T-015](TASKS.md#t-015), built on 2026-12-11 and corrected after review rounds 1 and 2,
+  committed locally, not pushed: a refused HEAD request keeps the address asked for, a
+  chosen image's key can no longer equal a scraped one, and an outcome stored under its
+  earlier key comes back as one to check, also next to a later search. It waits for
+  round 3 together with nekomaru's T-034 and T-035.
 
 ## Completed
 
@@ -81,6 +78,9 @@
   retry ([ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design),
   [DEC-009](DECISIONS.md#dec-009) and its two amendments). Approved in round 3
   ([record](reviews/T-012.md)). Pushed with the maintainer's approval (`81c82de`).
+- [T-016](COMPLETED_TASKS.md#t-016) — no scraped, content or fetched address in the
+  console or the upload notification; the content script is built without any console
+  call. Approved in round 2. Committed locally, not pushed.
 - [T-014](COMPLETED_TASKS.md#t-014) — the user can choose the image to import from the
   page's images; a chosen image gets its own key, and a staged file is reused only for the
   address it was staged from. Approved in round 2, the final pass
@@ -89,7 +89,7 @@
 
 ## Next
 
-1. Review round 2 of [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016).
+1. Review round 3 of [T-015](TASKS.md#t-015).
 2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks

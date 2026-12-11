@@ -1570,3 +1570,80 @@ accepted under the maintainer's delegation, without a further independent review
 restart during that import shows no outcome for it (ARCHITECTURE §3b).
 
 Pushed with the maintainer's approval on 2026-12-11 (`81c82de`).
+
+---
+
+<a id="t-016"></a>
+
+## T-016 — Keep scraped and content addresses out of the console and notifications
+
+**Status:** Complete; approved in its own review (round 2)
+**Completed:** 2026-12-11
+**Owner:** Implementer
+**Phase:** 4 (adjacent findings of T-014)
+**Depends on:** none
+**Relevant context:** T-014's adjacent findings; REQ-025; T-006 (credentials kept out of
+the console)
+**Risk:** Low
+
+### Scope
+
+- The popup's `console.dir` of the scrape results prints every scraped address, signed
+  media addresses included. Log only what the step needs, without addresses.
+- The background page's upload notification shows the content address. Show the post
+  and the site instead.
+
+### Acceptance criteria
+
+- No scraped, content or fetched address reaches the console or a notification in the
+  import and Find Similar paths; a test checks the console output and the notification.
+
+### Implementation record — 2026-12-11
+
+- **Popup:** the scrape results are no longer dumped with `console.dir`; the popup logs
+  how many posts each page reader found. Setting an image request's Referer is logged
+  without the referrer or the image's address (`src/popup/App.vue`), a third place found
+  while looking.
+- **Notification:** "Uploaded post <id> from <site>", the site being the page reader's
+  name when it is a known one, instead of the content's address.
+- **Tests:** `src/tests/uploadPost.spec.ts` records notifications; an upload and a Find
+  Similar with signed media, redirect and page addresses leave none of them in the
+  notification or the background page's console, and the notification names the post
+  and the site. Against the previous notification text, it fails.
+- **Firefox harness:** a new check, `no-address-in-console`, fails when any line of the
+  browser's output names a test page's address, the popup's included.
+- **The scraper library's own dump.** The Firefox harness's new check found the
+  `neo-scraper` library printing every scraped address with `console.dir` in the page's
+  console as well. Replacing `console.dir` for the call broke scraping in Firefox's
+  content script, so the content script now runs the library's own loop over its public
+  engines and fallback engine, in the same order, without the dump (`grabPost`).
+- **Results:** 288 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass;
+  web-ext lint 0 errors, 12 warnings, 1 notice, as at the baseline. Firefox harness
+  against the development instance: 26 checks passed, `no-address-in-console` included
+  (299 lines of browser output).
+
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-016.md#round-1) found that the scraper's engines still log page
+text when their parsing fails ([T-016-F001](reviews/T-016.md#t-016-f001)): a Zerochan
+page's malformed metadata printed a synthetic signed media address through
+`parseResolutionString`, and other helpers log raw data too.
+
+- The content script is built without any console call: `vite.config.content.ts` sets
+  esbuild's `drop: ["console"]` for that bundle, which removes the library's and every
+  engine's console output, on every path.
+- `build:check` (`scripts/checkContentScript.mjs`) runs after the build and fails it when
+  the bundle still refers to the console. CI builds, so the check runs there too. With
+  the setting removed, the build fails.
+- `grabPost` calls the library's `scrapeDocument(document, true)` again; the loop added in
+  the implementation above is no longer needed.
+- The Firefox harness file is formatted with Prettier.
+- **Results:** 290 unit tests passed. eslint, prettier (source and harness), `tsc --noEmit` and the
+  build pass, `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as
+  at the baseline. Firefox harness against the development instance: 26 checks passed.
+
+### Closure — 2026-12-11
+
+The independent review approved T-016 in round 2 ([record](reviews/T-016.md#round-2)):
+the built content script returned the expected results without console output in the
+malformed-metadata fixture.
