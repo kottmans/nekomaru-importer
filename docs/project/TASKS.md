@@ -137,6 +137,35 @@ the stored import and the search's history entry replaced it
   `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as at the
   baseline. Firefox harness against the development instance: 26 checks passed.
 
+### Review round 4 corrections — 2026-12-11
+
+[Review round 4](reviews/T-015.md#round-4) found T-015-F002 still open, in two ways. The
+seeding took the first record the lookup gave, which can be the live record of an image
+chosen on the same page: a search on the original copied the chosen image's upload and
+post ID over its own unknown outcome. And when the history could not be read as the
+search started but could again by its end, the search's entry replaced the stored
+import.
+
+- **The seed** takes only the record of the same instance and key; for a chosen key,
+  that includes the earlier key's outcome as uncertain, as the lookup gives it.
+- **A search's entry keeps a stored import** (`entryFromRecord`): when the record holds
+  only a search and the entry stored for the key is an import, the entry stays an import
+  with its state, post ID and notes, and the search's result is kept beside it.
+- **The live record gets it back:** when such a write finds a stored import that the live
+  record lacks, the record takes that outcome as the seeding would have, and the popup is
+  told, so that it offers Check and retry without a restart.
+- **Tests** (4 more): a search on the original after a chosen image from the same page
+  was imported keeps the original's unknown outcome, before and after a restart; a
+  search that starts while the history cannot be read and ends after it can again keeps
+  the stored import, in storage and in the live record, and after a restart; and the
+  entry built from a search-only record over a stored import, unit-tested. The round-3
+  code fails three of them; the round-3 test of a search after a restart still passes.
+- **Mutation check:** the seed taking the first record fails 1; the entry not keeping a
+  stored import fails 2; the write not giving the live record the outcome fails 1.
+- **Results:** 295 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass,
+  `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as at the
+  baseline. Firefox harness against the development instance: 26 checks passed.
+
 <a id="t-016"></a>
 
 T-016 is complete: [its record](COMPLETED_TASKS.md#t-016).

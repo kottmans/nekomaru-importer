@@ -163,6 +163,7 @@ function remember(
     const scrapedId =
       post.scrapedKey && post.scrapedKey != post.key ? await entryId(instanceId, post.scrapedKey) : undefined;
     const previous = await history.get(id);
+    if (!record.upload && previous?.kind == "import") adoptImport(instanceId, post.key, previous);
     const entry = entryFromRecord(record, post, { id, scrapedId }, previous, Date.now());
     if (!entry) return undefined;
     // An entry the same as the one in memory is not written again, unless `write` asks
@@ -545,21 +546,36 @@ async function addToPool(szuru: SzurubooruApi, poolName: string, postId: number)
   }
 }
 
-/** Find Similar, run here so that closing the popup does not cancel it. */
 /**
  * Before a search starts a post's live record: the import outcome the history holds for
- * it, or for a chosen image's earlier key, becomes part of that record. The search's entry
- * then keeps the outcome instead of replacing it (T-015-F002).
+ * that very key, or for a chosen image's earlier key, becomes part of that record. Another
+ * image's record, such as that of an image chosen on the same page, is never taken for it.
+ * The search's entry then keeps the outcome instead of replacing it (T-015-F002).
  */
 async function seedFromHistory(instanceId: string, postKey: string): Promise<void> {
   if (registry.get(instanceId, postKey)) return;
-  const [stored] = await operationsFor([instanceId], [postKey]);
-  if (!stored?.upload || registry.get(instanceId, postKey)) return;
-  registry.update(instanceId, postKey, (r) => {
-    r.upload = { ...stored.upload! };
-    if (stored.exactPostId) r.exactPostId = stored.exactPostId;
-  });
+  const stored = (await operationsFor([instanceId], [postKey])).find(
+    (r) => r.instanceId == instanceId && r.postKey == postKey,
+  );
+  if (stored && !registry.get(instanceId, postKey)) adoptImport(instanceId, postKey, stored);
 }
+
+/**
+ * A live record without an import takes the import outcome stored for the same instance
+ * and key: before a search, and when the search's own write finds one that the history
+ * could not give as the search started (T-015-F002). The popup is told.
+ */
+function adoptImport(instanceId: string, postKey: string, stored: OperationRecord | HistoryEntry): void {
+  const earlier = "kind" in stored ? recordFromEntry(stored, postKey) : stored;
+  if (!earlier.upload || registry.get(instanceId, postKey)?.upload) return;
+  const record = registry.update(instanceId, postKey, (r) => {
+    r.upload = { ...earlier.upload! };
+    if (earlier.exactPostId) r.exactPostId ??= earlier.exactPostId;
+  });
+  browser.runtime.sendMessage(new BrowserCommand("operation_updated", snapshot(record))).catch(() => undefined);
+}
+
+/** Find Similar, run here so that closing the popup does not cancel it. */
 
 async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecord> {
   const instanceId = data.selectedSite.id;

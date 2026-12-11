@@ -1881,6 +1881,63 @@ describe("history in extension storage (T-013)", () => {
     }
   });
 
+  it("seeds a search from its own image's stored outcome, not a chosen image's (T-015-F002)", async () => {
+    const PAGE = `https://source.example/post/${Math.random()}`;
+    const post = Object.assign(scrapedPost([]), {
+      name: "[danbooru] Post 1",
+      pageUrl: PAGE,
+      contentUrl: "https://source.example/sample.jpg",
+      uploadMode: "content",
+      fetchedUrls: ["https://source.example/sample.jpg"],
+    });
+    post.key = postKeyOf(PAGE, post.contentUrl, post.name);
+    post.scrapedKey = post.key;
+    instance.createPost.mockRejectedValueOnce({ name: "TimeoutError", title: "Timed out", description: "No answer." });
+    await upload(post);
+    await entryOf(post, "unknown");
+    await restart();
+    // After the restart, an image chosen on the same page is imported.
+    const chosen = structuredClone(post);
+    chooseImage(chosen, "https://cdn.example/original.png");
+    expect(await upload(chosen)).toMatchObject({ state: "uploaded", instancePostId: POST_ID });
+
+    await send("find_similar", new FindSimilarCommandData(post, site));
+
+    const own = async () => (await operations(post)).find((r: { postKey: string }) => r.postKey == post.key);
+    expect(await own()).toMatchObject({ upload: { state: "unknown" } });
+    expect((await own()).upload.instancePostId).toBeUndefined();
+    await restart();
+    expect(await own()).toMatchObject({ upload: { state: "unknown" } });
+    expect(await entryOf(post)).toMatchObject({ kind: "import", state: "unknown" });
+  });
+
+  it("keeps a stored import when the history could not be read as a search started (T-015-F002)", async () => {
+    const post = scrapedPost([]);
+    instance.createPost.mockRejectedValueOnce({ name: "TimeoutError", title: "Timed out", description: "No answer." });
+    await upload(post);
+    await entryOf(post, "unknown");
+    // The restarted background page cannot read the history at first.
+    ext.failGet = true;
+    await restart();
+    // It can again while the search runs.
+    instance.reverseSearchToken.mockImplementationOnce(async () => {
+      ext.failGet = false;
+      return { exactPost: undefined, similarPosts: [] };
+    });
+
+    await send("find_similar", new FindSimilarCommandData(post, site));
+
+    const id = await entryId(site.id, post.key);
+    await vi.waitFor(() => expect(entries().find((e) => e.id == id)?.similar).toBeDefined());
+    expect(await entryOf(post)).toMatchObject({ kind: "import", state: "unknown" });
+    // The live record has the outcome too, so the popup offers Check and retry.
+    await vi.waitFor(async () =>
+      expect((await operations(post))[0]).toMatchObject({ similar: { state: "done" }, upload: { state: "unknown" } }),
+    );
+    await restart();
+    expect((await operations(post))[0]).toMatchObject({ upload: { state: "unknown" } });
+  });
+
   it("keeps the page image's stored outcome next to a live record of a chosen image (T-013-F006)", async () => {
     const PAGE = `https://source.example/post/${Math.random()}`;
     const post = Object.assign(scrapedPost([]), {

@@ -242,6 +242,14 @@ export function entryFromRecord(
     }
     if (upload.updateTagsState?.error) notes.push("tags-failed");
     if (upload.poolsError) notes.push("pools-failed");
+  } else if (record.similar && previous?.kind == "import") {
+    // A search does not end an import: the stored outcome stays, with the search's result
+    // beside it, even when the record lacks it because the history could not be read as
+    // the search started (T-015-F002).
+    kind = "import";
+    state = previous.state;
+    postId = previous.postId;
+    notes.push(...(previous.notes ?? []));
   } else if (record.similar) {
     kind = "search";
     state = record.similar.state;

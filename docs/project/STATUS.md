@@ -15,12 +15,12 @@
 
 ## In progress
 
-- [T-015](TASKS.md#t-015), built on 2026-12-11 and corrected after review rounds 1 to 3,
+- [T-015](TASKS.md#t-015), built on 2026-12-11 and corrected after review rounds 1 to 4,
   committed locally, not pushed: a refused HEAD request keeps the address asked for, a
   chosen image's key can no longer equal a scraped one, and an outcome stored under its
   earlier key comes back as one to check, also next to a later search, and a search
-  after a restart keeps the stored outcome. It waits for round 4 together with
-  nekomaru's T-034.
+  after a restart, or one that starts while the history cannot be read, keeps the stored
+  outcome of its own image. It waits for round 5 together with nekomaru's T-034.
 
 ## Completed
 
@@ -90,7 +90,7 @@
 
 ## Next
 
-1. Review round 4 of [T-015](TASKS.md#t-015).
+1. Review round 5 of [T-015](TASKS.md#t-015).
 2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks

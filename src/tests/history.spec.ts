@@ -290,6 +290,21 @@ describe("an entry from an operation record", () => {
     });
   });
 
+  it("keeps a stored import when a record holds only a search (T-015-F002)", () => {
+    const stored = make({ upload: { state: "unknown", error: "No answer." } })!;
+    const result = { exactPostId: 3, similarPosts: [{ postId: 3, distance: 0 }] };
+
+    expect(make({ similar: { state: "done", result } }, stored)).toMatchObject({
+      kind: "import",
+      state: "unknown",
+      notes: ["unanswered"],
+      similar: result,
+    });
+    expect(make({ similar: { state: "searching" } }, stored)).toMatchObject({ kind: "import", state: "unknown" });
+    const search = make({ similar: { state: "done", result } })!;
+    expect(make({ similar: { state: "error", error: "Down." } }, search)).toMatchObject({ kind: "search" });
+  });
+
   it("keeps nothing for a record without an upload or a search, or of a malformed instance", () => {
     expect(make({})).toBeUndefined();
     expect(
