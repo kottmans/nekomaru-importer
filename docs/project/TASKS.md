@@ -107,7 +107,7 @@ an unknown outcome could be offered a normal import.
 
 ## T-016 — Keep scraped and content addresses out of the console and notifications
 
-**Status:** In Review (built 2026-12-11)
+**Status:** In Review (built 2026-12-11; corrected after review round 1)
 **Owner:** Implementer
 **Phase:** 4 (adjacent findings of T-014)
 **Depends on:** none
@@ -150,6 +150,26 @@ the console)
   web-ext lint 0 errors, 12 warnings, 1 notice, as at the baseline. Firefox harness
   against the development instance: 26 checks passed, `no-address-in-console` included
   (299 lines of browser output).
+
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-016.md#round-1) found that the scraper's engines still log page
+text when their parsing fails ([T-016-F001](reviews/T-016.md#t-016-f001)): a Zerochan
+page's malformed metadata printed a synthetic signed media address through
+`parseResolutionString`, and other helpers log raw data too.
+
+- The content script is built without any console call: `vite.config.content.ts` sets
+  esbuild's `drop: ["console"]` for that bundle, which removes the library's and every
+  engine's console output, on every path.
+- `build:check` (`scripts/checkContentScript.mjs`) runs after the build and fails it when
+  the bundle still refers to the console. CI builds, so the check runs there too. With
+  the setting removed, the build fails.
+- `grabPost` calls the library's `scrapeDocument(document, true)` again; the loop added in
+  the implementation above is no longer needed.
+- The Firefox harness file is formatted with Prettier.
+- **Results:** 290 unit tests passed. eslint, prettier (source and harness), `tsc --noEmit` and the
+  build pass, `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as
+  at the baseline. Firefox harness against the development instance: 26 checks passed.
 
 <a id="t-008"></a>
 

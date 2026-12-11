@@ -6,6 +6,11 @@ import packageJson from "./package.json";
 // bundling the content script using Vite
 export default defineConfig({
   ...sharedConfig,
+  // The content script runs the scraper library on any page, and the library and its
+  // engines log page text, scraped addresses included, to the page's console: every
+  // console call is removed from this bundle (T-016). scripts/checkContentScript.mjs
+  // fails the build if one remains.
+  esbuild: { drop: ["console"] },
   define: {
     __DEV__: isDev,
     // https://github.com/vitejs/vite/issues/9320

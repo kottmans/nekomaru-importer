@@ -182,7 +182,10 @@ each pool is tried, and failures are shown as a warning under the confirmation.
 is shown by its description or message. The console gets only the error's name and the
 request's method, endpoint and status (`describeError`, T-006), never that text. Nor does
 it get a scraped, content or fetched address (T-016): the popup logs how many posts each
-page reader found, and that it set an image request's Referer, without the addresses. No Axios
+page reader found, and that it set an image request's Referer, without the addresses. The
+content script, which runs the scraper library and its engines on the page, is built
+without any console call (`esbuild.drop` in `vite.config.content.ts`), since they log page
+text on some failures; the build fails if one remains. No Axios
 error, which carries the `Authorization` header in its configuration, leaves the API
 client: `requestError` turns each into the instance's own error, an unanswered error, a
 `RequestError` or a `CanceledError`. The popup and options page set Vue's `errorHandler`,

@@ -785,7 +785,8 @@ try {
   // No scraped, content or fetched address of the test pages (T-016).
   const addressLines = console_.split("\n").filter((line) => line.includes(`${pages.origin}/`));
   const addresses = addressLines.length;
-  if (process.env.SHOW_ADDRESS_LINES) for (const line of addressLines.slice(0, 40)) console.log(`  console: ${line.slice(0, 220)}`);
+  if (process.env.SHOW_ADDRESS_LINES)
+    for (const line of addressLines.slice(0, 40)) console.log(`  console: ${line.slice(0, 220)}`);
   // What the history keeps after every scenario, failures included (REQ-025).
   const storedEntries = await storedHistory();
   const found = historyProblems(storedEntries);

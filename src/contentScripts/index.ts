@@ -3,19 +3,10 @@ import { BrowserCommand } from "~/models";
 
 // Firefox `browser.tabs.executeScript()` requires scripts return a primitive value
 (() => {
-  /**
-   * The scraper's own `scrapeDocument(document, true)`: its engines that recognize the page,
-   * in its order, then its fallback engine. Without the library's `console.dir` of the
-   * results, which holds every scraped address (T-016).
-   */
+  /** The scraper's results; its console output is removed from this bundle (T-016). */
   function grabPost(): ScrapeResults {
     const scraper = new NeoScraper();
-    const results = new ScrapeResults();
-    for (const engine of scraper.engines) {
-      if (engine.canImport(document.location)) results.results.push(engine.scrapeDocument(document));
-    }
-    if (scraper.fallbackEngine) results.results.push(scraper.fallbackEngine.scrapeDocument(document));
-    return results;
+    return scraper.scrapeDocument(document, true);
   }
 
   /**

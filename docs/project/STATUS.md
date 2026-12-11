@@ -15,12 +15,14 @@
 
 ## In progress
 
-- Built on 2026-12-11, committed locally, not pushed; waiting for review together with
-  nekomaru's T-034 to T-036:
-  - [T-015](TASKS.md#t-015): a refused HEAD request keeps the address asked for, and a
-    chosen image's key can no longer equal a scraped one;
+- Built on 2026-12-11, committed locally, not pushed. Review round 1 (2026-12-11)
+  requested changes to both; their corrections wait for round 2 together with nekomaru's
+  T-034 and T-035:
+  - [T-015](TASKS.md#t-015): a refused HEAD request keeps the address asked for, a
+    chosen image's key can no longer equal a scraped one, and an outcome stored under
+    its earlier key comes back as one to check;
   - [T-016](TASKS.md#t-016): no scraped, content or fetched address in the console or the
-    upload notification, the scraper library's own dump included.
+    upload notification; the content script is built without any console call.
 
 ## Completed
 
@@ -87,7 +89,7 @@
 
 ## Next
 
-1. The review of [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016).
+1. Review round 2 of [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016).
 2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
