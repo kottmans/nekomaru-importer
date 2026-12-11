@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -25,7 +25,7 @@ Scoped by the maintainer on 2026-12-10 ([DEC-008](DECISIONS.md#dec-008)).
 
 ## T-012 — Design persistent history and safe retry
 
-**Status:** Ready
+**Status:** In Review (design written 2026-12-11)
 **Owner:** Planner
 **Phase:** 4
 **Depends on:** T-011
@@ -49,11 +49,42 @@ extension stores)
   new permission is needed.
 - The decision is recorded in DECISIONS.
 
+### Design record — 2026-12-11
+
+Written as [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design) and decided under the
+maintainer's delegation as [DEC-009](DECISIONS.md#dec-009). Against the criteria:
+
+- **Stored record:** the §3b table lists each field and its limit, about 2 KB an entry.
+  At most 100 entries and 30 days are kept, pruned on every write and at start.
+  - The post is matched by a SHA-256 of the instance and post key, so the content URL is
+    never stored.
+  - The History page clears everything; removing an instance clears its entries.
+- **Never stored:** user names, tokens, headers, the staged token, fetched URLs, the
+  content URL, media, tags, pools, notes and error objects.
+  - Errors are kept only as a safe description: credentials, URL queries and long opaque
+    runs removed, and 300 characters at most.
+  - The page URL loses its fragment, user information and sensitive-looking parameters.
+- **Interrupted operations:** at start, an import still uploading becomes "outcome
+  unknown", with advice to check. A search still running becomes "interrupted".
+- **Retry:**
+  - **When:** only when the user starts it, from the post's page.
+  - **First check:** a reverse search of the file staged again; an exact match links to
+    that post.
+  - **Second check:** a `source:` search for the page URL.
+  - **Upload directly** only when the content check worked and both found nothing.
+    Otherwise the user confirms with "Upload anyway".
+  - **Never automatic:** nothing is retried after an outcome that may have created a
+    post.
+- **Storage area:** `browser.storage.local`, under the existing `storage` permission, in
+  every Firefox version the manifest allows (113 and later). No new permission is needed.
+  `storage.sync`, `storage.session` and IndexedDB were rejected, for the reasons in
+  DEC-009.
+
 <a id="t-013"></a>
 
 ## T-013 — Implement persistent history and safe retry
 
-**Status:** Blocked on T-012
+**Status:** Ready (T-012's design is written; its review runs alongside)
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-012

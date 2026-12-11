@@ -2,7 +2,7 @@
 
 **Purpose:** Durable product and technical decisions, with their reasons.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 **Update when:** A qualifying decision is accepted, amended, rejected or superseded.
 
 Entries are dated records. Amend one with a new dated subsection; do not rewrite it. Look
@@ -31,6 +31,7 @@ Current navigation, maintained by the Planner.
 | [DEC-006](#dec-006) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [DEC-007](#dec-007) | Operation state in the background page, with deadlines | Accepted | — |
 | [DEC-008](#dec-008) | Phase 4 scope: persistent history, safe retry, choosing the image | Accepted | — |
+| [DEC-009](#dec-009) | History in `storage.local`, reduced to safe fields; retry checks content, then source | Accepted | — |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -345,3 +346,56 @@ notification settings. They stay candidates.
 - Choosing the image also works around page reader misses, such as upstream #52 and #61,
   without changing the `neo-scraper` package.
 - The server side of Phase 4 is scoped separately in the `nekomaru` repository.
+
+---
+
+<a id="dec-009"></a>
+
+## DEC-009 — History in `storage.local`, reduced to safe fields; retry checks content, then source
+
+**Status:** Accepted · **Date:** 2026-12-11 · **Source:** Planner, under the maintainer's
+delegation of pending decisions (T-012)
+
+### Context
+
+REQ-023 to REQ-026 need results that outlive a restart and a retry that cannot create a
+second post. The registry of [DEC-007](#dec-007) is in memory. It holds the staged token
+and every URL fetched for it, which REQ-025 keeps out of storage.
+
+### Decision
+
+The design is [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design).
+- **Where:** a separate history in `browser.storage.local`, written only by the
+  background page.
+- **What:** a reduced entry per instance and post. The post is matched by a hash of its
+  key, and the page URL is stored without sensitive-looking parameters. Errors are
+  stored only as a safe description.
+- **Never stored:** the content URL, tokens, fetched URLs, media, tags and error objects.
+- **Limits:** 100 entries and 30 days, cleared from the History page or with the
+  instance.
+- **After a restart:** an unfinished import becomes "outcome unknown", and an unfinished
+  search "interrupted".
+- **Retry:** only when the user asks. The background page checks for the post by
+  content (reverse search), then by source. It uploads directly only when neither check
+  finds a post and the content check worked; otherwise the user confirms first.
+
+### Alternatives considered
+
+- **Persist the whole registry.** Rejected: it would store the staged token and the
+  fetched URLs.
+- **`storage.sync`.** Rejected: it would send browsing history to the Firefox account's
+  servers.
+- **`storage.session`.** Rejected: it does not survive a restart, and needs Firefox 115.
+- **Checking only by content.** Rejected: the instance may store a converted file whose
+  checksum differs, and the content may no longer be reachable.
+- **Retrying automatically when a check finds nothing.** Rejected by REQ-026: an
+  "unknown" outcome is resolved only by the user's action.
+
+### Consequences
+
+- A popup reopened on a page after a restart shows its last result, but stages the file
+  again for a new import, because no token is stored.
+- The history view cannot upload by itself; it links to the page, where the popup has
+  what an upload needs.
+- No new permission (NFR-004).
+

@@ -2,7 +2,7 @@
 
 **Current phase:** Phase 4 — Operation history and import improvements: scoped (DEC-008), not started; Phase 2 complete
 **Overall state:** Phase 2 complete in the repository: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox, and the combined review approved every task with no open blocking finding (T-006-F002 verified); pushed up to `51dfe58` on 2026-12-10, CI passing
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 **Last verified against repository:** 2026-12-10 (`main` and `origin/main` at `51dfe58`)
 **Owner:** Planner; task owners update their own entries
 
@@ -15,7 +15,9 @@
 
 ## In progress
 
-Nothing.
+- [T-012](TASKS.md#t-012)'s design is written (2026-12-11) and waiting for review:
+  [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design),
+  [DEC-009](DECISIONS.md#dec-009). Committed locally, not pushed.
 
 ## Completed
 

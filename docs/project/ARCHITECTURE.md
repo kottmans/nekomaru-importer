@@ -152,7 +152,130 @@ a pool failure leaves "Uploaded post N" with a warning; Find Similar always send
 request or shows why not; a staging failure shows the instance's message. Notifications are
 unchanged and independent of the popup (REQ-016).
 
-<a id="arch-hypotheses"></a>
+<a id="arch-history-design"></a>
+
+## 3b. Persistent history and safe retry (T-012 design, to be implemented by T-013)
+
+Decided in [DEC-009](DECISIONS.md#dec-009) for REQ-023 to REQ-026. The in-memory registry
+of §3a stays as it is. It keeps the staged token and the fetched URLs, which are never
+stored. History is a separate, smaller record that the background page writes alongside
+it.
+
+**Storage area.** `browser.storage.local`, key `history`, written only by the background
+page, through one queue so that writes never overlap.
+- **Why there:** it survives a browser restart and an add-on reload, and the existing
+  `storage` permission covers it, so the manifest does not change (NFR-004). It works in
+  every Firefox version the manifest allows (113 and later, also on Android).
+- **Not `storage.sync`:** it would copy browsing history to the Firefox account's servers.
+- **Not `storage.session`:** it is lost on restart, and needs Firefox 115.
+- **Not IndexedDB:** more code for the same result at this size.
+- Uninstalling the add-on deletes the history, as it deletes the configuration.
+
+**The stored entry**, one per instance and post, at most about 2 KB:
+
+| Field | Content |
+|---|---|
+| `id` | SHA-256 of the instance ID and the post key (§3a), in hex. Matches a later scrape of the page without storing the content URL |
+| `instanceId` | The instance's ID from the configuration. Its address is looked up when the entry is shown, never stored again |
+| `kind` | `import` or `search` |
+| `title` | The post's name in the popup, at most 200 characters |
+| `pageUrl` | The page's URL: no user information or fragment, query parameters with sensitive-looking names (below) removed, at most 500 characters |
+| `state` | Import: `uploading`, `uploaded`, `duplicate`, `error` or `unknown`. Search: `searching`, `done`, `error` or `interrupted` |
+| `postId` | The created post, or the existing post a duplicate or a check found |
+| `similar` | A search's exact match and at most 10 similar posts, as post IDs and distances |
+| `error` | The safe description below, at most 300 characters |
+| `warnings` | Category and pool problems after creation, reduced the same way |
+| `startedAt`, `updatedAt` | Times in milliseconds |
+| `revision` | The registry revision (§3a), so the popup orders stored and live records alike |
+
+**Never stored (REQ-025):**
+- the instance's user name or token, or any request header;
+- the staged content token or the fetched URLs;
+- the content URL, which may be a signed CDN address;
+- media bytes, tags, pools and notes;
+- stack traces and error objects, or the console's descriptions (`describeError`).
+
+**Safe description.** An error is reduced before it is stored:
+1. Its text is taken as `getErrorMessage` shows it.
+2. `Token`, `Basic` or `Bearer` followed by a value becomes `[removed]`.
+3. Every URL loses its user information, query and fragment.
+4. Any run of 24 or more letters, digits or `+/=_-` becomes `[removed]`.
+5. The result is cut to 300 characters.
+
+The same reduction applies to `warnings`. Sensitive-looking query parameter names are
+those containing `token`, `key`, `auth`, `sig`, `session`, `sid`, `pass`, `secret` or
+`code`, compared without case.
+
+**Size and age.** Pruned on every write and when the background page starts:
+- at most 100 entries, the oldest updates going first;
+- at most 30 days since the last update;
+- entries of an instance that the options no longer list.
+
+**Clearing.** The history view has "Clear history", which asks for confirmation and then
+removes the `history` key. Removing an instance in the options removes its entries.
+
+**Writes.** An entry is written when an import or search starts, finishes or changes
+state, and when post-creation warnings are added. Progress updates, such as the category
+step's counter, are not written.
+
+**After a restart.** When the background page starts, it reads the history first.
+- An import still `uploading` becomes `unknown`, with "The browser or the add-on
+  restarted before the instance answered. The post may have been created; use Check and
+  retry." It is never shown as uploaded or failed.
+- A search still `searching` becomes `interrupted`. A search creates nothing, so it can
+  simply run again.
+
+**Showing it again (REQ-023).** `get_operations` answers with the in-memory records. For
+a requested key with none, it answers with a record built from the stored entry: upload
+state, error, post ID, and search result. So the popup shows a finished import or search
+on that page after a restart, as it does after closing. No token comes back, so a later
+import stages the content again.
+
+**The history view (REQ-024).** The popup gains a History page listing the stored
+entries, newest first. Each shows:
+- the time, the title and the page as a link;
+- what happened, in words ("Imported", "Already on the instance", "Failed",
+  "Outcome unknown", "Similar posts found", "Search interrupted");
+- a link to the post when there is one;
+- the error or warnings.
+
+The page opens in a new tab. An entry from an instance that no longer exists is not
+shown. The view reads the history through a `get_history` message and clears it with
+`clear_history`, both answered by the background page.
+
+<a id="arch-safe-retry"></a>
+
+**Safe retry (REQ-026).** Nothing is retried automatically:
+- an `unknown` outcome, whether from a deadline, a gateway error or a restart, is never
+  sent again by the extension itself;
+- the existing retry after an expired staged file (§3) happens only when the instance
+  refused the token, which creates nothing.
+
+The popup offers **Check and retry** for an import whose state is `unknown` or `error`,
+on the post's page. It sends `retry_upload`, and the background page checks before it
+uploads:
+1. **By content.** It stages the file again and runs the reverse search. An exact match
+   means the post exists: the entry becomes `duplicate` with that post, the popup links
+   to it, and nothing is uploaded.
+2. **By source.** It searches `source:*<page URL>*`, with `\` before each of the
+   query characters `* \ : - . ,`. That finds a post whose stored file differs, for
+   example one the instance converted.
+3. **Decision:**
+   - **Nothing found by either check:** the upload is sent, as a new attempt that the
+     user started.
+   - **Content check impossible** (staging or the search failed) and nothing found by
+     source: the popup says the file could not be checked and offers "Upload anyway". Only
+     that second click uploads.
+   - **Source check found posts, content did not:** the popup lists them as links and
+     offers "Upload anyway".
+   - **Source search failed:** treated as found nothing, because the content check
+     already ran; the popup says so in the result.
+
+The decision is one pure function (`retryDecision`), unit-tested apart from the requests.
+From the history view, an `unknown` or failed import offers only "Open the page", since
+the history keeps no content, tags or token to upload with.
+
+
 
 ## 4. IMPORT-001 hypotheses and results
 
