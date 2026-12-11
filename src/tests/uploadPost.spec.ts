@@ -1856,6 +1856,31 @@ describe("history in extension storage (T-013)", () => {
     expect(await lookup()).toMatchObject({ upload: { state: "uploaded", instancePostId: POST_ID } });
   });
 
+  it("keeps a stored import outcome when a search runs after a restart (T-015-F002)", async () => {
+    for (const [answer, expected] of [
+      [
+        { id: POST_ID, tags: [] },
+        { state: "uploaded", instancePostId: POST_ID },
+      ],
+      [undefined, { state: "unknown" }],
+    ] as const) {
+      const post = scrapedPost([]);
+      if (answer) {
+        instance.createPost.mockResolvedValueOnce({ ...answer });
+      } else {
+        instance.createPost.mockRejectedValueOnce({ name: "TimeoutError", title: "", description: "No answer." });
+      }
+      await upload(post);
+      await restart();
+
+      await send("find_similar", new FindSimilarCommandData(post, site));
+      expect((await operations(post))[0]).toMatchObject({ similar: { state: "done" }, upload: expected });
+      await restart();
+      expect((await operations(post))[0]).toMatchObject({ upload: expected });
+      expect((await entryOf(post)).kind).toBe("import");
+    }
+  });
+
   it("keeps the page image's stored outcome next to a live record of a chosen image (T-013-F006)", async () => {
     const PAGE = `https://source.example/post/${Math.random()}`;
     const post = Object.assign(scrapedPost([]), {

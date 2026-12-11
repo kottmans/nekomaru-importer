@@ -37,7 +37,7 @@ T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
 
 ## T-015 — Close T-014's review limits
 
-**Status:** In Review (built 2026-12-11; corrected after review rounds 1 and 2)
+**Status:** In Review (built 2026-12-11; corrected after review rounds 1 to 3)
 **Owner:** Implementer
 **Phase:** 4 (follow-up of T-014)
 **Depends on:** T-014
@@ -118,6 +118,24 @@ live or stored, hid the earlier uncertain import, and Check and retry was lost.
 - **Results:** 291 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass,
   `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as at the
   baseline.
+
+### Review round 3 corrections — 2026-12-11
+
+[Review round 3](reviews/T-015.md#round-3) resolved T-015-F001 and found that, after a
+restart, Find Similar started a live record with the search alone, so the lookup skipped
+the stored import and the search's history entry replaced it
+([T-015-F002](reviews/T-015.md#t-015-f002)).
+
+- `findSimilar` first seeds the post's live record, when there is none, from what
+  `get_operations` would give: the stored import outcome under the key, or an earlier
+  chosen key's as uncertain. The search then adds to that record, and its history entry
+  stays an import with the search's result kept beside it.
+- **Tests:** an upload that succeeded and one whose outcome is unknown, each followed by a
+  restart and a search, keep their outcome in the record and, after a second restart, in
+  storage. Without the seeding, the test fails.
+- **Results:** 292 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass,
+  `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as at the
+  baseline. Firefox harness against the development instance: 26 checks passed.
 
 <a id="t-016"></a>
 

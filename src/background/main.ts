@@ -546,9 +546,25 @@ async function addToPool(szuru: SzurubooruApi, poolName: string, postId: number)
 }
 
 /** Find Similar, run here so that closing the popup does not cancel it. */
+/**
+ * Before a search starts a post's live record: the import outcome the history holds for
+ * it, or for a chosen image's earlier key, becomes part of that record. The search's entry
+ * then keeps the outcome instead of replacing it (T-015-F002).
+ */
+async function seedFromHistory(instanceId: string, postKey: string): Promise<void> {
+  if (registry.get(instanceId, postKey)) return;
+  const [stored] = await operationsFor([instanceId], [postKey]);
+  if (!stored?.upload || registry.get(instanceId, postKey)) return;
+  registry.update(instanceId, postKey, (r) => {
+    r.upload = { ...stored.upload! };
+    if (stored.exactPostId) r.exactPostId = stored.exactPostId;
+  });
+}
+
 async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecord> {
   const instanceId = data.selectedSite.id;
   const post = data.post;
+  await seedFromHistory(instanceId, post.key);
   const current = registry.get(instanceId, post.key);
   // A search runs once and a finished one is kept, unless it failed or an upload's outcome
   // is unknown: the post may have been created since that search (REQ-015).
