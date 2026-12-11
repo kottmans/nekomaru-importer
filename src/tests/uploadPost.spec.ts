@@ -1596,6 +1596,36 @@ describe("history in extension storage (T-013)", () => {
     expect(instance.createPost).not.toHaveBeenCalled();
   });
 
+  it("keeps an import's start in a full history of later-dated entries (T-013-F002)", async () => {
+    const later = Date.now() + 365 * 24 * 60 * 60 * 1000;
+    ext.stored[HISTORY_KEY] = Array.from({ length: 100 }, (_, n) => ({
+      v: 2,
+      id: n.toString(16).padStart(64, "0"),
+      instanceId: site.id,
+      kind: "import",
+      site: "",
+      pageUrl: "",
+      state: "uploaded",
+      postId: n + 1,
+      startedAt: later + n,
+      updatedAt: later + n,
+      revision: 1,
+    }));
+    await restart();
+    const post = scrapedPost([]);
+    const id = await entryId(site.id, post.key);
+    let atCreation: string | undefined;
+    instance.createPost.mockImplementationOnce(async () => {
+      atCreation = entries().find((e) => e.id == id)?.state;
+      return { id: POST_ID, tags: [] };
+    });
+
+    expect(await upload(post)).toMatchObject({ state: "uploaded" });
+
+    expect(atCreation).toBe("uploading");
+    expect(entries()).toHaveLength(100);
+  });
+
   it("has storage take each import's start, even one the history holds in memory (T-013-F002)", async () => {
     const post = scrapedPost([]);
     let answer!: (value: Record<string, unknown>) => void;
@@ -1941,6 +1971,85 @@ describe("a retry the user starts (T-013, REQ-026)", () => {
 
     expect(instance.findPostIds).not.toHaveBeenCalled();
     expect(instance.createPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("never takes a token kept from the instance's own fetch for this retry's fetch (T-013-F004)", async () => {
+    const post = Object.assign(scrapedPost([]), {
+      name: "[danbooru] Post",
+      uploadMode: "url",
+      pageUrl: DANBOORU,
+      contentUrl: "https://cdn.example/image.png",
+      source: "https://cdn2.example/image.png?sig=MediaSecretM\nhttps://other.example/post/2",
+    });
+    // Find Similar in URL mode keeps a token the instance staged itself.
+    await send("find_similar", new FindSimilarCommandData(post, site));
+    instance.createPost.mockRejectedValueOnce({ name: "TimeoutError", title: "Timed out", description: "No answer." });
+    expect(await upload(post)).toMatchObject({ state: "unknown" });
+    // The popup now asks for content mode, for the same address and key.
+    post.uploadMode = "content";
+    instance.uploadTempFile.mockRejectedValueOnce({ name: "DownloadError", title: "", description: "Failed." });
+
+    await retry(post);
+
+    expect(instance.uploadTempFile.mock.calls.at(-1)?.[1]).toBe("content");
+    expect(queries()).toEqual(["source:*https\\://danbooru\\.donmai\\.us/posts/9*"]);
+  });
+
+  it("stages the file again in content mode, and then searches the source too (T-013-F004)", async () => {
+    const post = Object.assign(await unknownFirst(), {
+      name: "[danbooru] Post",
+      pageUrl: DANBOORU,
+      source: `${DANBOORU}\nhttps://other.example/post/2`,
+    });
+    const staged = instance.uploadTempFile.mock.calls.length;
+
+    await retry(post);
+
+    expect(instance.uploadTempFile.mock.calls.length).toBe(staged + 1);
+    expect(queries()).toEqual([
+      "source:*https\\://danbooru\\.donmai\\.us/posts/9*",
+      "source:*https\\://other\\.example/post/2*",
+    ]);
+  });
+
+  it("forgets this retry's fetch when staging again after it fails (T-013-F004)", async () => {
+    const post = Object.assign(await unknownFirst(), {
+      name: "[danbooru] Post",
+      pageUrl: DANBOORU,
+      source: "https://other.example/post/2",
+    });
+    instance.reverseSearchToken.mockRejectedValueOnce({
+      name: "MissingOrExpiredRequiredFileError",
+      title: "",
+      description: "Expired.",
+    });
+    // The first staging works; the second fails before anything is fetched.
+    instance.uploadTempFile
+      .mockImplementationOnce(async (url, _mode, onFetch) => {
+        onFetch?.(url, false);
+        return { token: "first-token" };
+      })
+      .mockRejectedValueOnce({ name: "NetworkError", title: "", description: "Offline." });
+
+    await retry(post);
+
+    expect(queries()).toEqual(["source:*https\\://danbooru\\.donmai\\.us/posts/9*"]);
+    expect((await operations(post))[0].upload).toMatchObject({ retry: { reason: "unchecked" } });
+  });
+
+  it("treats an exact match of any other shape, or an answer that is not one, as no check (T-013-F007)", async () => {
+    for (const answer of [{ exactPost: {}, similarPosts: [] }, { exactPost: 77, similarPosts: [] }, "not an answer"]) {
+      const post = await unknownFirst();
+      instance.findPostIds.mockClear();
+      instance.reverseSearchToken.mockResolvedValueOnce(answer);
+      const created = instance.createPost.mock.calls.length;
+
+      await retry(post);
+
+      expect(instance.findPostIds).toHaveBeenCalled();
+      expect(instance.createPost.mock.calls.length).toBe(created);
+      expect((await operations(post))[0]).toMatchObject({ upload: { retry: { reason: "unchecked" } } });
+    }
   });
 
   it("treats an exact match that is not a post ID as no check, and asks (T-013-F007)", async () => {

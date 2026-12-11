@@ -168,8 +168,7 @@ function remember(
     // An entry the same as the one in memory is not written again, unless `write` asks
     // for storage's own acknowledgment of it.
     if (!write && sameEntry(entry, previous)) return previous;
-    await history.put(entry);
-    return entry;
+    return await history.put(entry);
   });
 }
 
@@ -238,6 +237,11 @@ interface StagedFile {
   token: string;
   fetchedUrls: string[];
   fetchChainIncomplete: boolean;
+  /**
+   * Whether this call staged it from the browser's own fetch, seeing where every request
+   * went. Never for a kept token, nor for one the instance staged from the URL.
+   */
+  traced: boolean;
 }
 
 /**
@@ -253,6 +257,7 @@ function keptFile(instanceId: string, post: Pick<ScrapedPostDetails, "key" | "co
     token: record.contentToken,
     fetchedUrls: [...(record.fetchedUrls ?? [])],
     fetchChainIncomplete: !!record.fetchChainIncomplete,
+    traced: false,
   };
 }
 
@@ -300,6 +305,7 @@ async function stagedFile(szuru: SzurubooruApi, post: ScrapedPostDetails, instan
       token: result.token,
       fetchedUrls: [...(record.fetchedUrls ?? [])],
       fetchChainIncomplete: !!record.fetchChainIncomplete,
+      traced: post.uploadMode == "content" && !fetched.incomplete,
     };
   } finally {
     if (marker) referrers.delete(marker);
@@ -547,6 +553,19 @@ async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecor
 }
 
 /**
+ * What a reverse search's answer says about the exact match: none, a post ID, or, for any
+ * other shape, that the file could not be checked (T-013-F007).
+ */
+function contentCheckOf(res: unknown): ContentCheck {
+  const unread = { failed: "The instance's answer to the search by file could not be read." };
+  if (!res || typeof res != "object") return unread;
+  const match = (res as { exactPost?: unknown }).exactPost;
+  if (match === undefined || match === null) return {};
+  const id = typeof match == "object" ? (match as { id?: unknown }).id : undefined;
+  return isPostId(id) ? { postId: id } : unread;
+}
+
+/**
  * A retry the user started (ARCHITECTURE §3b, "Safe retry"). The post is looked for by its
  * file, then by its source; it is uploaded directly only when the file was checked and
  * neither check found it. Otherwise the user decides, and "Upload anyway" comes back
@@ -568,34 +587,31 @@ async function retryUpload(data: RetryUploadCommandData) {
     });
   show({ checking: true });
 
-  // Whether every address the content was fetched from is known: only when the browser
-  // fetched it here and saw each redirect. In URL mode the instance fetches it, and a
-  // failed staging leaves the chain unknown (T-013-F004).
   const szuru = SzurubooruApi.createFromConfig(data.selectedSite, data.timeouts);
+  // Whether every address the content was fetched from is known, which only this retry's
+  // own staging by the browser establishes (T-013-F004). A token kept from before, one the
+  // instance staged from the URL, and a staging that failed leave it unset; so does a
+  // staging started again, until it succeeds.
   let traced = false;
   let content: ContentCheck;
   try {
     const stage = async (again: boolean) => {
+      traced = false;
+      const file = await stagedFile(szuru, post, instanceId, again);
       // What staging fetched is added to the post, so that no such address is searched for.
-      const token = useFile(post, await stagedFile(szuru, post, instanceId, again))!;
-      traced = post.uploadMode == "content" && !post.fetchChainIncomplete;
+      const token = useFile(post, file)!;
+      traced = file.traced && !post.fetchChainIncomplete;
       return token;
     };
     let res;
     try {
-      res = await szuru.reverseSearchToken(await stage(false));
+      // In content mode the file is staged again, so that the fetch is this retry's own.
+      res = await szuru.reverseSearchToken(await stage(post.uploadMode == "content"));
     } catch (ex: any) {
       if (ex?.name != "MissingOrExpiredRequiredFileError") throw ex;
       res = await szuru.reverseSearchToken(await stage(true));
     }
-    // An answer that is not a post ID leaves the post unchecked (T-013-F007).
-    const found: unknown = res?.exactPost?.id;
-    content =
-      found === undefined || found === null
-        ? {}
-        : isPostId(found)
-          ? { postId: found }
-          : { failed: "The instance's answer to the search by file could not be read." };
+    content = contentCheckOf(res);
   } catch (ex: unknown) {
     console.error(`Couldn't look for the post by its file: ${describeError(ex)}`);
     content = { failed: getErrorMessage(ex) };

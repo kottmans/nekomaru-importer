@@ -310,7 +310,9 @@ history could not be saved. The history lets a retry check for the post after a
 restart. Try again." Nothing was sent to the instance. After review round 2:
 - only storage's acknowledgment of this import's own `uploading` entry counts. The entry
   is written even when the history in memory already holds the same, and an import with
-  no entry to keep does not start;
+  no entry to keep does not start. A full history drops its oldest other entry, never the
+  one being written, and the import goes on only when the snapshot written holds it
+  (amended after review round 3);
 - an import for an instance the options no longer list does not start: "The import was
   not started, because this instance is no longer in the options.";
 - when storage cannot be read, nothing is written over it: every write is refused, so no
@@ -361,8 +363,8 @@ on the post's page. It sends `retry_upload`, and the background page checks befo
 uploads:
 1. **By content.** It stages the file again and runs the reverse search. An exact match
    means the post exists: the entry becomes `duplicate` with that post, the popup links
-   to it, and nothing is uploaded. An answer whose match is not a post ID counts as a
-   check that could not be made.
+   to it, and nothing is uploaded. An answer of any other shape than no match or a match
+   with a post ID counts as a check that could not be made.
 2. **By source.** It searches `source:*<address>*`, with `\` before each of the query
    characters `* \ : - . ,`, for at most three addresses. A search query reaches the
    instance and its logs with no staged file that would let the instance check it, so it
@@ -370,10 +372,13 @@ uploads:
    review round 2, 2026-12-11):
    - the page's link as the history keeps it, a site's host and a post number;
    - and, only when every fetched address is known, the page and the source entries less
-     those addresses (`sourceToSend`, T-008). They are known when the browser staged the
-     file in this retry (content mode) and saw every redirect. In URL mode the instance
-     fetches the file and its redirects are not visible; when staging fails, what the
-     browser saw is kept with the post, but the chain is not complete.
+     those addresses (`sourceToSend`, T-008). They are known only from this retry's own
+     staging by the browser: in content mode a retry always stages the file again, and
+     the broader search runs only when that staging succeeded and saw every redirect. A
+     token kept from before, one the instance staged from the URL (URL mode, where its
+     redirects are not visible) and a failed staging never count, and staging again
+     withdraws what an earlier attempt established (amended after review round 3). When
+     staging fails, what the browser saw is kept with the post.
 
    Each address is searched on its own; a failed search keeps what the others found.
    That finds a post whose stored file differs, for example one the instance converted.

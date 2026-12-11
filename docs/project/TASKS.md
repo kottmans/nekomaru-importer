@@ -367,6 +367,55 @@ looked for and the user is asked.
 - **Firefox harness** (against the development instance, 2026-12-11): 25 checks passed,
   none failed, the stored-history and console checks included.
 
+### Review round 3 corrections — 2026-12-11
+
+[Review round 3](reviews/T-013.md#round-3) resolved T-013-F001 and T-013-F005, and kept
+[T-013-F004](reviews/T-013.md#t-013-f004) open as Critical, with T-013-F002 and
+T-013-F007 open as non-blocking. All three are corrected here.
+
+**T-013-F004 (Critical), provenance taken from the wrong staging.** Two paths reached
+the search with a source address while the fetch chain was unknown:
+- a token kept from the instance's own URL-mode staging, reused by a retry in content
+  mode for the same key;
+- a successful staging followed by a failed restage, which left the earlier permission
+  set. Round 2's review had found that check redundant, and it was wrongly removed.
+
+Now `stagedFile` reports `traced` only for its own staging by the browser that saw every
+redirect, never for a kept token or a URL-mode staging. A content-mode retry always stages
+again, so that the fetch is its own. Each staging attempt withdraws the permission first.
+
+**T-013-F002, the start pruned before it was written.** `HistoryStore.put` pruned the
+history before saving, and the start could be the entry pruned, for example after the
+clock was set back. Now a full history drops its oldest other entry, never the one being
+written. `put` returns the entry as the written snapshot holds it, and `remember` passes
+that on to the start's check.
+
+**T-013-F007, a match without an ID.** `contentCheckOf` reads the answer: no match, a
+match with a post ID, or, for any other shape (a match without an ID, an answer that is
+not an object), a check that could not be made.
+
+**Tests.** `src/tests/uploadPost.spec.ts` adds 5 and `src/tests/history.spec.ts` adds 1:
+- a content-mode retry after a URL-mode token: staged again in content mode, and only
+  the page's link searched when that staging fails;
+- a content-mode retry staging again and then searching the source too;
+- a failed restage after a successful staging: only the page's link searched;
+- a full history of later-dated entries keeps the start at creation time, and `put`
+  keeps and returns the entry it writes;
+- a match of another shape, and an answer that is not an object.
+
+- **Mutation check:**
+  - each change undone fails at least one test: no reset when staging again (1), the
+    kept token used in content mode (8), that with the earlier permission rule (3), the
+    written entry pruned like the others (2), a match without an ID read as none (1), an
+    answer of another type read as none (1);
+  - two checks are second layers behind one the tests catch, so undoing either alone
+    fails nothing: `traced` from the staging itself, behind the restage in content mode
+    and the reset; and the start's check of the written snapshot, behind `put` never
+    pruning its own entry. Undoing both of the second pair fails 2.
+- **Results:** 282 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass;
+  web-ext lint 0 errors, 12 warnings, 1 notice, as at the baseline. Firefox harness
+  against the development instance: 25 checks passed.
+
 
 <a id="t-014"></a>
 

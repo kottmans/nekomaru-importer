@@ -463,16 +463,21 @@ export class HistoryStore {
 
   /**
    * Store an entry in place of the one with its ID. What is stored is the entry read back
-   * (readEntry). Resolves once storage holds it; rejects when it could not be written.
+   * (readEntry); a full history drops its oldest other entry, never this one. Resolves,
+   * once storage holds it, with the entry as written; rejects when it could not be
+   * written.
    */
-  async put(entry: HistoryEntry): Promise<void> {
+  async put(entry: HistoryEntry): Promise<HistoryEntry | undefined> {
     await this.load();
     const checked = readEntry(entry);
     if (!checked) throw new Error("Not a history entry.");
     this.entries = this.entries.filter((e) => e.id != checked.id);
     this.entries.push(checked);
-    this.prune();
+    this.prune(checked.id);
+    // save() takes its snapshot now, so this is what storage will hold.
+    const written = this.entries.find((e) => e.id == checked.id);
     await this.save();
+    return written && readEntry(written);
   }
 
   /** Remove every entry. Rejects, keeping the entries, when storage could not be cleared. */
@@ -490,14 +495,19 @@ export class HistoryStore {
     if (this.entries.length != before) await this.save();
   }
 
-  /** Drop entries past the age limit and the oldest past the count limit. */
-  private prune(): boolean {
+  /**
+   * Drop entries past the age limit and the oldest past the count limit, keeping the entry
+   * `keep` names whatever its time, as when the clock was set back (T-013-F002).
+   */
+  private prune(keep?: string): boolean {
     const before = this.entries.length;
     const oldest = this.now() - HISTORY_MAX_AGE_MS;
-    this.entries = this.entries
-      .filter((e) => e.updatedAt >= oldest)
+    const kept = this.entries.filter((e) => e.id == keep);
+    const others = this.entries
+      .filter((e) => e.id != keep && e.updatedAt >= oldest)
       .sort((a, b) => a.updatedAt - b.updatedAt)
-      .slice(-HISTORY_LIMIT);
+      .slice(-(HISTORY_LIMIT - kept.length));
+    this.entries = [...others, ...kept].sort((a, b) => a.updatedAt - b.updatedAt);
     return this.entries.length != before;
   }
 

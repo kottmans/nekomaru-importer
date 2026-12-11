@@ -522,6 +522,22 @@ describe("the stored history", () => {
     expect(last[HISTORY_KEY].map((e) => e.state)).toEqual(["uploaded"]);
   });
 
+  it("keeps the entry it writes when the history is full of later entries, and returns it (T-013-F002)", async () => {
+    const full = Array.from({ length: HISTORY_LIMIT }, (_, n) =>
+      readEntry(entry(n + 1, { updatedAt: NOW + 1_000_000 + n })),
+    );
+    const { storage, items } = fakeStorage({ [HISTORY_KEY]: full });
+    const store = new HistoryStore(storage, () => NOW);
+    const written = await store.put(entry(500, { state: "uploading", updatedAt: NOW }));
+
+    expect(written).toMatchObject({ id: entry(500).id, state: "uploading" });
+    const stored = items[HISTORY_KEY] as HistoryEntry[];
+    expect(stored).toHaveLength(HISTORY_LIMIT);
+    expect(stored.map((e) => e.id)).toContain(entry(500).id);
+    // The oldest of the others made room.
+    expect(stored.map((e) => e.id)).not.toContain(entry(1).id);
+  });
+
   it("writes nothing over a history it cannot read, and reads it again on next use (T-013-F002)", async () => {
     const errors: unknown[] = [];
     const { storage, items, writes } = fakeStorage({ [HISTORY_KEY]: [readEntry(entry(1, { state: "uploading" }))] });
