@@ -370,129 +370,56 @@ looked for and the user is asked.
 
 <a id="t-014"></a>
 
-## T-014 — Let the user choose the image to import
+T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
 
-**Status:** In Review (built 2026-12-11)
+<a id="t-015"></a>
+
+## T-015 — Close T-014's review limits
+
+**Status:** Ready (defined 2026-12-11); to be done before the signed release
 **Owner:** Implementer
-**Phase:** 4
-**Depends on:** T-011
-**Relevant context:** REQ-027; upstream #14, #52 and #61;
-`src/popup/pages/PopupMain.vue`; the operation registry's key, which uses the content URL
-(DEC-007)
-**Risk:** Medium — changes which content an import sends
+**Phase:** 4 (follow-up of T-014)
+**Depends on:** T-014
+**Relevant context:** [T-014 review round 2](reviews/T-014.md#round-2); REQ-027
+**Risk:** Low to medium — which address an import sends
+
+### Scope
+
+- After a HEAD answer that says nothing (405 or 501), keep the address the user chose,
+  not the address the request ended at ([T-014-F003](reviews/T-014.md#t-014-f003)).
+- Make chosen and scraped operation keys disjoint by structure, with an explicit mode,
+  so that no title can make a scraped key equal to a chosen one.
 
 ### Acceptance criteria
 
-- In the popup, the user can pick another image found on the page, or enter the image's
-  address, before importing.
-- The chosen address goes through the same checks, upload path and duplicate detection as
-  a scraped one. It is never sent as the post's source unless the user sets it.
-- An operation started with a chosen image is tracked and shown again like any other.
-- An address that cannot be fetched gives an error the user can act on.
-- Unit tests cover the choice, and the Firefox harness covers one import with a
-  corrected image.
-- No new permission is requested.
+- A redirected 405 or 501 leaves the chosen address as the upload address; a fixture
+  shows it, and fails against the current popup.
+- No scraped key equals a chosen key for any title, page or content address; a test
+  with a title ending in the current marker shows it.
 
-### Implementation record — 2026-12-11
+<a id="t-016"></a>
 
-Described in [ARCHITECTURE §3](ARCHITECTURE.md#arch-flows) ("Choosing the image").
+## T-016 — Keep scraped and content addresses out of the console and notifications
 
-**The chooser.** Under the post list, "Choose another image" lists the page's other images
-and videos, largest first, and accepts an address.
-- **The list** comes from the content script's new `list_images` message. It includes
-  links straight to image files and leaves out images under 32 pixels a side.
-- **An address** is made absolute against the page. Only `http` and `https` without
-  credentials are accepted, each refusal with a message.
-- **After choosing,** the popup says "Importing an image you chose." and offers "Use the
-  page's image".
-- **The code:** `src/imageChoice.ts`, `src/contentScripts/index.ts` and `PopupMain.vue`.
+**Status:** Ready (defined 2026-12-11); to be done before the signed release
+**Owner:** Implementer
+**Phase:** 4 (adjacent findings of T-014)
+**Depends on:** none
+**Relevant context:** T-014's adjacent findings; REQ-025; T-006 (credentials kept out of
+the console)
+**Risk:** Low
 
-**Same path as a scraped image.**
-- **Upload:** the post's content URL is replaced. Content mode stages the chosen file;
-  URL mode lets the instance fetch it, with the same instance checks and duplicate
-  detection.
-- **Results:** they belonged to the other image, so they are cleared, and the post gets
-  a key from the chosen address. A file staged for the page's image is therefore never
-  used for the chosen one.
-- **Source:** the chosen address is recorded as fetched, so it is never sent as the
-  post's source.
-  - This is stricter than the criterion's "unless the user sets it". Since T-008, every
-    fetched URL is left out of a new post's source, even one the user typed. Relaxing
-    that for typed entries would change a reviewed security rule, so it was left as it is.
+### Scope
 
-**Shown again.** The operation record keeps the scrape's key and the chosen address, in
-memory only. `get_operations` finds it from the page, and a reopened popup switches the
-post to the chosen image when that operation is the newest. After the user chooses
-themselves, nothing is switched.
+- The popup's `console.dir` of the scrape results prints every scraped address, signed
+  media addresses included. Log only what the step needs, without addresses.
+- The background page's upload notification shows the content address. Show the post
+  and the site instead.
 
-**Errors the user can act on.**
-- The popup's HEAD request now treats an error status as a failure, except 405 and 501,
-  which mean the server refuses HEAD.
-- A missing chosen image shows "Couldn't load the image at this address: The address
-  answered HTTP 404. Check the address, or choose another image."
-- The same check stops a missing `extraContentUrl` from replacing a scraped post's
-  content URL, which it used to do.
+### Acceptance criteria
 
-**Tests.**
-- `src/tests/imageChoice.spec.ts`:
-  - address parsing and refusals;
-  - the offered list: duplicates, schemes, tiny images, order and limit;
-  - labels and video detection;
-  - choosing, going back, and the source filter;
-  - the reopened popup's switch, and its absence after the user's own choice.
-- `src/tests/uploadPost.spec.ts`, against the background page:
-  - the chosen file staged and sent, its address left out of the source;
-  - the record found again by the scraped key;
-  - the page image's staged file never reused;
-  - URL mode.
-- **Results:** unit tests 185 passed. eslint, prettier and the build pass. `web-ext lint`
-  gives 0 errors, 12 warnings and 1 notice, as at the baseline. The manifest is
-  unchanged.
-- **Firefox harness:** the new `choose-image` scenario passed against the development
-  instance. On a page with two images it:
-  - listed the one the page reader did not take, and imported it;
-  - checked that the post stores that file's checksum, with only the page as its source;
-  - reopened the popup and found the import shown with the chosen image;
-  - checked the messages for a `file:` address and for a missing image.
-
-### Review round 1 corrections — 2026-12-11
-
-[Review round 1](reviews/T-014.md#round-1) found three issues.
-
-**[T-014-F001](reviews/T-014.md#t-014-f001), a token staged for another image.** The
-popup makes a post's key from the scraped address, then may replace the content with a
-redirect target or a preferred address. Choosing the scraped address again gave it the
-scrape's key, so the background page reused the token staged for the replacement. Two
-changes, each enough on its own:
-- a chosen image gets a key of its own, `chosenKeyOf`, which never equals a scraped key;
-- the background page keeps the address each token was staged from, and `keptFile`
-  returns a token only for a post whose content is that address.
-
-**[T-014-F002](reviews/T-014.md#t-014-f002), the redirected address in the console.** The
-popup logged the address a HEAD request ended at, which the chooser now reaches with any
-address. It logs only that the address changed.
-
-**[T-014-F003](reviews/T-014.md#t-014-f003), HEAD refusals read as metadata.** The
-answer is read by `contentDetails` (`src/api/source.ts`). A 405 or 501 gives no details
-at all: no type error from a refusal page, and no size or type taken from it. The address
-is still used, as before T-014.
-
-**Tests.**
-- `src/tests/imageChoice.spec.ts`: the scraped address chosen after the popup replaced it
-  gets its own key; a chosen key never equals a scraped one.
-- `src/tests/uploadPost.spec.ts`: a token staged for a redirect target is not used for
-  the scraped address under the same key; the file is staged again.
-- `src/tests/source.spec.ts`: `contentDetails` reads a good answer, refuses a 404 and a
-  page, and reads nothing from a 405 or 501, whatever its headers say.
-- **Mutation check:** against the previous background page, the token test fails; against
-  the previous chooser key, 3 tests fail.
-- **Results:** 245 unit tests passed. eslint (one warning, unchanged from the baseline),
-  prettier, `tsc --noEmit` and the build pass.
-
-**Adjacent findings, not changed here** (AGENTS §7): the popup's `console.dir` of the
-scrape results prints every scraped address, and the background page's upload
-notification shows the content address. Both predate T-014; they are reported for a
-follow-up.
+- No scraped, content or fetched address reaches the console or a notification in the
+  import and Find Similar paths; a test checks the console output and the notification.
 
 <a id="t-008"></a>
 

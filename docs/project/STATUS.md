@@ -15,19 +15,19 @@
 
 ## In progress
 
-- Waiting for review, committed locally, not pushed:
+- Committed locally, not pushed:
   - [T-012](TASKS.md#t-012)'s design (2026-12-11):
     [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design), [DEC-009](DECISIONS.md#dec-009),
-    amended after review round 1 (2026-12-11);
-  - [T-014](TASKS.md#t-014), choosing the image (2026-12-11), with its review round 1
-    corrections (2026-12-11);
-  - [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11), with its
-    review round 1 corrections (2026-12-11).
-  - **Review round 1** (2026-12-11) requested changes to all three; the corrections wait
-    for round 2.
-  - **Firefox harness:** it passes all 25 checks, 23 scenarios and two secret checks,
-    among them the new `choose-image`, `reload-during-import-then-retry`,
-    `restart-keeps-history` and `history-clear`.
+    amended after review rounds 1 and 2 (2026-12-11);
+  - [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11), corrected
+    after review rounds 1 and 2 (2026-12-11).
+  - **Review round 2** (2026-12-11) approved T-014 and kept two Critical findings open on
+    T-012 and T-013: the page link and the retry's source search. Their corrections, with
+    T-013's other open findings, wait for round 3.
+  - **Firefox harness:** it passes all 25 checks with the round 2 corrections (2026-12-11).
+- [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016), defined 2026-12-11 from T-014's
+  review: T-014's two open limits, and addresses kept out of the console and
+  notifications. Both Ready, before the signed release.
 
 ## Completed
 
@@ -68,13 +68,19 @@
   source; an expired staged file is staged again once. Verified in Firefox; approved in
   round 2 of the combined review ([record](reviews/T-008.md)); pushed. Accepted limit: a
   redirected content fetch sends no automatic source.
+- [T-014](COMPLETED_TASKS.md#t-014) — the user can choose the image to import from the
+  page's images; a chosen image gets its own key, and a staged file is reused only for the
+  address it was staged from. Approved in round 2, the final pass
+  ([record](reviews/T-014.md)); two non-blocking limits are T-015. Committed locally, not
+  pushed.
 
 ## Next
 
-1. The review of Phase 4 ([DEC-008](DECISIONS.md#dec-008)): T-012's design, T-013 and
-   T-014, built on 2026-12-11. When it passes, Phase 4's exit criteria are checked and
-   the work is pushed with the maintainer's approval.
-2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
+1. Review round 3 of T-012's design and T-013 ([DEC-008](DECISIONS.md#dec-008)). When it
+   passes, Phase 4's exit criteria are checked and the work is pushed with the
+   maintainer's approval.
+2. [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016), before the signed release.
+3. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
 
