@@ -207,41 +207,64 @@ page, through one queue so that writes never overlap.
 - **Not IndexedDB:** more code for the same result at this size.
 - Uninstalling the add-on deletes the history, as it deletes the configuration.
 
-**The stored entry**, one per instance and post, at most about 2 KB:
+**What may cross into storage (amended after review, 2026-12-11).** Storage receives only
+values whose origin is known and checked. Nothing is filtered out of free text, because a
+pattern cannot recognize every secret. A field is set from one of:
+- a value of a known kind, checked: a hash, an instance ID of letters, digits, `_` and
+  `-`, a state from its list, a post ID that is a positive safe integer, a finite
+  distance, a time;
+- a name from a fixed list, the page readers' engines (`SITES` in `src/history.ts`);
+- a page link rebuilt from parts that pass a narrow grammar, under the provenance rule
+  below;
+- a note from a fixed list, whose text the extension writes (`NOTE_TEXT`).
+
+The instance's error text, the scraped title and any other text from a page or an answer
+are never stored.
+
+**The stored entry** (`v: 2`), one per instance and post, at most about 1 KB:
 
 | Field | Content |
 |---|---|
+| `v` | 2, the form of the entry |
 | `id` | SHA-256 of the instance ID and the post key (§3a), in hex. Matches a later scrape of the page without storing the content URL |
 | `scrapedId` | For an image the user chose (T-014): the same hash of the scrape's key, so that the entry is found from the page. The chosen address is not stored |
-| `instanceId` | The instance's ID from the configuration. Its address is looked up when the entry is shown, never stored again |
+| `instanceId` | The instance's ID from the configuration, checked against its format. Its address is looked up when the entry is shown, never stored |
 | `kind` | `import` or `search` |
-| `title` | The post's name in the popup, at most 200 characters |
-| `pageUrl` | The page's URL: no user information or fragment, query parameters with sensitive-looking names (below) removed, at most 500 characters |
+| `site` | The engine that read the page, from `SITES`, or empty for the generic reader |
+| `pageUrl` | The page link (below), or empty |
 | `state` | Import: `uploading`, `uploaded`, `duplicate`, `error` or `unknown`. Search: `searching`, `done`, `error` or `interrupted` |
 | `postId` | The created post, or the existing post a duplicate or a check found |
-| `similar` | A search's exact match and at most 10 similar posts, as post IDs and distances |
-| `error` | The safe description below, at most 300 characters |
-| `warnings` | Category and pool problems after creation, reduced the same way |
+| `similar` | A search's exact match and at most 10 similar posts, as post IDs and distances, each checked |
+| `notes` | From `restarted`, `unanswered`, `failed`, `search-failed`, `tags-failed` and `pools-failed`; their text is the extension's own |
 | `startedAt`, `updatedAt` | Times in milliseconds |
 | `revision` | The registry revision (§3a), so the popup orders stored and live records alike |
+
+**The page link.** Kept only when all of these hold; otherwise the entry has no link and
+the History page shows the site's name, or "A page the history does not keep":
+- a named engine read the page. The generic reader also handles a direct media address,
+  whose page address is the media address;
+- the page address is not an address the content was fetched from: not the content URL,
+  the preferred address, the chosen address, nor any address the popup or the staging
+  reached. This is compared before and after the link is rebuilt;
+- the link rebuilds from http(s), host and port, at most eight path segments of at most
+  32 letters, digits and `._~-`, and only the query parameters a post page needs (`page`,
+  `s`, `id`, `q`), each with a short plain value. Any other parameter is left out. A path
+  that does not fit gives no link at all.
 
 **Never stored (REQ-025):**
 - the instance's user name or token, or any request header;
 - the staged content token or the fetched URLs;
 - the content URL, which may be a signed CDN address;
+- titles, error and warning text, and any other text from a page or an instance;
 - media bytes, tags, pools and notes;
 - stack traces and error objects, or the console's descriptions (`describeError`).
 
-**Safe description.** An error is reduced before it is stored:
-1. Its text is taken as `getErrorMessage` shows it.
-2. `Token`, `Basic` or `Bearer` followed by a value becomes `[removed]`.
-3. Every URL loses its user information, query and fragment.
-4. Any run of 24 or more letters, digits or `+/=_-` becomes `[removed]`.
-5. The result is cut to 300 characters.
-
-The same reduction applies to `warnings`. Sensitive-looking query parameter names are
-those containing `token`, `key`, `auth`, `sig`, `session`, `sid`, `pass`, `secret` or
-`code`, compared without case.
+**Reading and rewriting.** Every stored value is read back through the same checks
+(`readEntry`): a value that is not an entry is dropped, and only checked values are kept.
+When what storage holds is not exactly the entries read from it, the history is written
+again at once. So an entry of the first form (before 2026-12-11's amendment), which held
+a title, a reduced page address and reduced error text, is rewritten with its outcome
+only: its title, page address and texts are dropped, and its state gives its note.
 
 **Size and age.** Pruned on every write and when the background page starts:
 - at most 100 entries, the oldest updates going first;
@@ -249,33 +272,55 @@ those containing `token`, `key`, `auth`, `sig`, `session`, `sid`, `pass`, `secre
 - entries of an instance that the options no longer list.
 
 **Clearing.** The history view has "Clear history", which asks for confirmation and then
-removes the `history` key. Removing an instance in the options removes its entries.
+removes the `history` key. The background page keeps the entries until storage confirms
+the removal. When it fails, the view says the entries are still kept. Clearing waits for
+history writes queued before it, so none of them brings an entry back. An import still
+running records its outcome when it ends, as a new entry.
+
+**Removing an instance.** The options' instance list counts only when every row has an
+ID; a malformed list removes nothing. When it can be read:
+- a change in the options removes the entries of instances no longer listed;
+- so does the background page's start, for an instance removed while it was not running;
+- no entry is written for an instance the list no longer has, so an import still running
+  does not bring its entry back.
 
 **Writes.** An entry is written when an import or search starts, finishes or changes
 state, and when post-creation warnings are added. Progress updates, such as the category
-step's counter, are not written.
+step's counter, are not written. Every change the background page makes to the history,
+including clearing and removals, goes through one queue, in order.
+
+**The start of an import is stored first (amended after review, 2026-12-11).** The
+background page writes the `uploading` entry, and waits until storage holds it, before it
+stages the file or sends any request that can create the post. A restart at any later
+moment therefore finds that entry and shows the outcome as unknown. When the write fails,
+the import does not start: the popup shows "The import was not started, because the
+history could not be saved. The history lets a retry check for the post after a
+restart. Try again." Nothing was sent to the instance.
 
 **After a restart.** When the background page starts, it reads the history first.
-- An import still `uploading` becomes `unknown`, with "The browser or the add-on
-  restarted before the instance answered." The popup adds, as for every unknown outcome,
+- An import still `uploading` becomes `unknown`, with the note `restarted`: "The browser
+  or the add-on restarted before the instance answered." The popup adds, as for every
+  unknown outcome,
   that the post may have been created and that Check and retry looks for it. It is never
   shown as uploaded or failed.
 - A search still `searching` becomes `interrupted`. A search creates nothing, so it can
   simply run again.
 
 **Showing it again (REQ-023).** `get_operations` answers with the in-memory records. For
-a requested key with none, it answers with a record built from the stored entry: upload
-state, error, post ID, and search result. So the popup shows a finished import or search
-on that page after a restart, as it does after closing. No token comes back, so a later
-import stages the content again.
+a requested key without a record of its own, it answers with a record built from the
+stored entry: upload state, the text of its notes, post ID, and search result. A live
+record of an image the user chose is found by the page's key too, but does not stand in
+for that key's own stored outcome. So the popup shows a finished import or search on that
+page after a restart, as it does after closing, also after the user chose another image
+and went back. No token comes back, so a later import stages the content again.
 
 **The history view (REQ-024).** The popup gains a History page listing the stored
 entries, newest first. Each shows:
-- the time, the title and the page as a link;
+- the time, and the page link, or the site's name when no link is kept;
 - what happened, in words ("Imported", "Already on the instance", "Failed",
   "Outcome unknown", "Similar posts found", "Search interrupted");
 - a link to the post when there is one;
-- the error or warnings.
+- the text of its notes.
 
 The page opens in a new tab. An entry from an instance that no longer exists is not
 shown. The view reads the history through a `get_history` message and clears it with
@@ -295,9 +340,13 @@ uploads:
 1. **By content.** It stages the file again and runs the reverse search. An exact match
    means the post exists: the entry becomes `duplicate` with that post, the popup links
    to it, and nothing is uploaded.
-2. **By source.** It searches `source:*<page URL>*`, with `\` before each of the
-   query characters `* \ : - . ,`. That finds a post whose stored file differs, for
-   example one the instance converted.
+2. **By source.** It searches `source:*<address>*`, with `\` before each of the query
+   characters `* \ : - . ,`, for at most three addresses: the page and the source
+   entries, less every address the content was fetched from (`sourceToSend`, T-008),
+   including what this retry's staging reached. A search query reaches the instance and
+   its logs, so it carries only what may be sent as a source. Each address is searched
+   on its own; a failed search keeps what the others found. That finds a post whose
+   stored file differs, for example one the instance converted.
 3. **Decision:**
    - **Nothing found by either check:** the upload is sent, as a new attempt that the
      user started.
@@ -306,8 +355,9 @@ uploads:
      that second click uploads.
    - **Source check found posts, content did not:** the popup lists them as links and
      offers "Upload anyway".
-   - **Source search failed:** treated as found nothing, because the content check
-     already ran; the popup says so in the result.
+   - **Source search failed, or no address may be searched:** with nothing found, treated
+     as found nothing, because the content check already ran; the popup says so in the
+     result. Posts found before a failure are kept, and the popup asks.
 
 The decision is one pure function (`retryDecision`), unit-tested apart from the requests.
 From the history view, an `unknown` or failed import offers only "Open the page", since
@@ -324,9 +374,9 @@ the history keeps no content, tags or token to upload with.
   instance…".
 - **A question** lists the posts found by source as links, with "Upload anyway".
 - **An upload made after a failed source search** says so under its result.
-- **History writes** are queued, so the last change is the one stored. A stored value
-  that does not read as an entry is dropped, and every text field is reduced again when
-  read.
+- **History writes** are queued with clearing and removals, so the last change is the one
+  stored. A stored value that does not read as an entry is dropped, and storage is
+  rewritten when it holds anything else than the entries read.
 
 
 

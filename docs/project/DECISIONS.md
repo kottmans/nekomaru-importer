@@ -31,7 +31,7 @@ Current navigation, maintained by the Planner.
 | [DEC-006](#dec-006) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [DEC-007](#dec-007) | Operation state in the background page, with deadlines | Accepted | — |
 | [DEC-008](#dec-008) | Phase 4 scope: persistent history, safe retry, choosing the image | Accepted | — |
-| [DEC-009](#dec-009) | History in `storage.local`, reduced to safe fields; retry checks content, then source | Accepted | — |
+| [DEC-009](#dec-009) | History in `storage.local`, reduced to safe fields; retry checks content, then source | Accepted | [2026-12-11](#dec-009-amendment-1) |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -399,3 +399,42 @@ The design is [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design).
   what an upload needs.
 - No new permission (NFR-004).
 
+<a id="dec-009-amendment-1"></a>
+
+### Amendment — 2026-12-11, after review round 1
+
+[Review round 1](reviews/T-012.md#round-1) found that the first design let unchecked
+text into storage ([T-012-F001](reviews/T-012.md#t-012-f001)): a free-form title, a page
+address whose path and ordinary-looking parameters were kept, and error text reduced by
+patterns. A page address could also be the address the content was fetched from. It also
+found no rule that the start of an import be stored before the post can be created
+([T-012-F002](reviews/T-012.md#t-012-f002)).
+
+**Decision, amended** (details in [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design)):
+- **Only checked values cross into storage.** Hashes, states, post IDs and distances are
+  checked as values of their kind. The site is a name from the page readers' fixed list.
+  Notes come from a fixed list with the extension's own text. No title or error text is
+  stored.
+- **The page link has a known provenance.** It is kept only for a page a named engine
+  read, never when it is an address the content was fetched from, and only rebuilt from
+  parts that pass a narrow grammar. Otherwise the entry keeps no link.
+- **Older entries are rewritten** with their outcome only, as soon as the history is read.
+- **The start comes first.** An import's `uploading` entry is in storage before the file is
+  staged or the post can be created. If it cannot be written, the import does not start,
+  and the popup says why.
+- **One queue** orders every change to the history, including clearing and the removal of
+  an instance's entries. A failed clear is reported and keeps the entries.
+- **The retry's source search** uses only addresses that may be sent as a source
+  (T-008), and keeps posts found before a failed search.
+
+**Alternatives considered.**
+- **Stronger patterns for secrets.** Rejected: a pattern cannot tell a secret in free text
+  from ordinary words, which is the finding itself.
+- **Starting the import anyway when the start cannot be stored,** with a warning.
+  Rejected: a restart could then lose the unknown outcome, and REQ-026 depends on it.
+
+**Consequences.**
+- After a restart, a failure shows only "The import failed." Its reason was shown in the
+  popup at the time, but is not kept.
+- An entry made on a page the generic reader handled has no link, only "A page the history
+  does not keep".

@@ -17,7 +17,8 @@
 
 - Waiting for review, committed locally, not pushed:
   - [T-012](TASKS.md#t-012)'s design (2026-12-11):
-    [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design), [DEC-009](DECISIONS.md#dec-009);
+    [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design), [DEC-009](DECISIONS.md#dec-009),
+    amended after review round 1 (2026-12-11);
   - [T-014](TASKS.md#t-014), choosing the image (2026-12-11), with its review round 1
     corrections (2026-12-11);
   - [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11).

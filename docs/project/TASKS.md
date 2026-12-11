@@ -80,6 +80,24 @@ maintainer's delegation as [DEC-009](DECISIONS.md#dec-009). Against the criteria
   `storage.sync`, `storage.session` and IndexedDB were rejected, for the reasons in
   DEC-009.
 
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-012.md#round-1) found two gaps in the design, now amended in
+[DEC-009](DECISIONS.md#dec-009-amendment-1) and
+[ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design):
+- **[T-012-F001](reviews/T-012.md#t-012-f001), unchecked data in storage.** The first
+  design stored a title, a reduced page address and pattern-reduced error text. Now only
+  checked values cross into storage: values of a known kind, a site name from a fixed
+  list, a page link with a known provenance rebuilt from plain parts, and notes whose
+  text is the extension's own. Older entries are rewritten with their outcome only.
+- **[T-012-F002](reviews/T-012.md#t-012-f002), no marker before creation.** The
+  `uploading` entry must be in storage before the file is staged or the post can be
+  created. When it cannot be written, the import does not start and the popup says why.
+
+The design also states how clearing and removed instances are ordered with other writes,
+and that the retry's source search uses only addresses that may be sent (T-013's
+findings, which follow from the same rules).
+
 <a id="t-013"></a>
 
 ## T-013 — Implement persistent history and safe retry
