@@ -2,7 +2,7 @@
 
 **Purpose:** Navigation to canonical review records.
 **Owner:** Reviewer
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 **Update when:** A task receives its first formal review or a record moves.
 
 Review policy is in [TESTING §7](TESTING.md#review-policy). Each record preserves
@@ -19,3 +19,4 @@ the reviewed revisions, findings, checks and subsequent rounds.
 | T-009 | Percent escapes in tag names | [T-009 review](reviews/T-009.md) |
 | T-010 | Popup feedback design | [T-010 review](reviews/T-010.md) |
 | T-011 | Import and Find Similar feedback | [T-011 review](reviews/T-011.md) |
+| T-012 | Persistent history and safe retry design | [T-012 review](reviews/T-012.md) |
