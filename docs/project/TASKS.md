@@ -37,7 +37,7 @@ T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
 
 ## T-015 — Close T-014's review limits
 
-**Status:** In Review (built 2026-12-11; corrected after review round 1)
+**Status:** In Review (built 2026-12-11; corrected after review rounds 1 and 2)
 **Owner:** Implementer
 **Phase:** 4 (follow-up of T-014)
 **Depends on:** T-014
@@ -102,6 +102,22 @@ an unknown outcome could be offered a normal import.
 - **Results:** 290 unit tests passed. eslint, prettier (source and harness), `tsc --noEmit` and the
   build pass, `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as
   at the baseline. Firefox harness against the development instance: 26 checks passed.
+
+### Review round 2 corrections — 2026-12-11
+
+[Review round 2](reviews/T-015.md#round-2) found that the earlier key's outcome was looked
+for only when nothing existed under the new key: a Find Similar record under the new key,
+live or stored, hid the earlier uncertain import, and Check and retry was lost.
+
+- `get_operations` now adds the earlier import's uncertain outcome to the chosen image's
+  own record whenever that record holds no import, live or stored, and makes a record of
+  it only when there is none. An import under the new key replaces it.
+- **Tests:** a live search under the new key, then the same search stored after a restart,
+  both come back with the uncertain import; an upload under the new key then shows its
+  own outcome. The round-2 lookup fails it.
+- **Results:** 291 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass,
+  `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as at the
+  baseline.
 
 <a id="t-016"></a>
 

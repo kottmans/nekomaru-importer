@@ -205,27 +205,33 @@ function publish(instanceId: string, post: PublishedPost, change: (record: Opera
  * built from its stored entry. A record of an image the user chose is found by the page's
  * key too, but does not stand in for that key's own stored outcome (T-013-F006). An entry
  * made with an image the user chose is not matched by the page's key, because the chosen
- * address is not stored (ARCHITECTURE §3b).
+ * address is not stored (ARCHITECTURE §3b). A chosen image whose record holds no import of
+ * its own gets the outcome an import stored under its key from before T-015, as uncertain,
+ * until an import under its own key replaces it (T-015-F001).
  */
 async function operationsFor(instanceIds: string[], postKeys: string[]): Promise<OperationRecord[]> {
-  const live = registry.find(instanceIds, postKeys).map(snapshot);
-  const stored: OperationRecord[] = [];
+  const records = registry.find(instanceIds, postKeys).map(snapshot);
   for (const instanceId of instanceIds) {
     for (const postKey of postKeys) {
-      if (live.some((r) => r.instanceId == instanceId && r.postKey == postKey)) continue;
+      if (records.some((r) => r.instanceId == instanceId && r.postKey == postKey)) continue;
       // A history that cannot be read adds nothing; the popup still gets the live records.
       const entry = await history.get(await entryId(instanceId, postKey)).catch(() => undefined);
-      if (entry) {
-        stored.push(recordFromEntry(entry, postKey));
-        continue;
-      }
-      // An image chosen before T-015 has its outcome under its earlier key (T-015-F001).
-      const legacy = legacyChosenKeyOf(postKey);
-      const earlier = legacy ? await history.get(await entryId(instanceId, legacy)).catch(() => undefined) : undefined;
-      if (earlier?.kind == "import") stored.push(uncertainRecord(earlier, postKey));
+      if (entry) records.push(recordFromEntry(entry, postKey));
     }
   }
-  return [...live, ...stored];
+  for (const instanceId of instanceIds) {
+    for (const postKey of postKeys) {
+      const legacy = legacyChosenKeyOf(postKey);
+      if (!legacy) continue;
+      const own = records.find((r) => r.instanceId == instanceId && r.postKey == postKey);
+      if (own?.upload) continue;
+      const earlier = await history.get(await entryId(instanceId, legacy)).catch(() => undefined);
+      if (earlier?.kind != "import") continue;
+      if (own) own.upload = uncertainUpload();
+      else records.push(uncertainRecord(earlier, postKey));
+    }
+  }
+  return records;
 }
 
 /** Said for an import an earlier version of the add-on recorded under another key. */
@@ -243,8 +249,12 @@ function uncertainRecord(entry: HistoryEntry, postKey: string): OperationRecord 
     postKey,
     updatedAt: entry.updatedAt,
     revision: entry.revision,
-    upload: { state: "unknown", error: EARLIER_VERSION_MESSAGE },
+    upload: uncertainUpload(),
   };
+}
+
+function uncertainUpload(): PostUploadInfo {
+  return { state: "unknown", error: EARLIER_VERSION_MESSAGE };
 }
 
 /** Referrers of content fetches made here, by the ID in each fetch's marker (~/referrer). */

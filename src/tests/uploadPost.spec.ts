@@ -1815,6 +1815,47 @@ describe("history in extension storage (T-013)", () => {
     ).toEqual([]);
   });
 
+  it("keeps an image's earlier uncertain import next to a search under its new key (T-015-F001)", async () => {
+    const PAGE = "https://danbooru.donmai.us/posts/4";
+    const CHOSEN = "https://cdn.example/chosen.png";
+    const name = "[danbooru] Post 4";
+    const legacy = [PAGE, CHOSEN, name, "chosen"].join("\n");
+    ext.stored[HISTORY_KEY] = [
+      {
+        v: 2,
+        id: await entryId(site.id, legacy),
+        instanceId: site.id,
+        kind: "import",
+        site: "danbooru",
+        pageUrl: PAGE,
+        state: "unknown",
+        notes: ["restarted"],
+        startedAt: Date.now(),
+        updatedAt: Date.now(),
+        revision: 1,
+      },
+    ];
+    await restart();
+    const post = Object.assign(scrapedPost([]), {
+      name,
+      pageUrl: PAGE,
+      contentUrl: CHOSEN,
+      uploadMode: "content",
+      key: chosenKeyOf(PAGE, CHOSEN, name),
+    });
+    const lookup = async () => (await operations(post)).find((r: { postKey: string }) => r.postKey == post.key);
+
+    // A live search under the new key.
+    await send("find_similar", new FindSimilarCommandData(post, site));
+    expect(await lookup()).toMatchObject({ similar: { state: "done" }, upload: { state: "unknown" } });
+    // The same search, stored, after a restart.
+    await restart();
+    expect(await lookup()).toMatchObject({ similar: { state: "done" }, upload: { state: "unknown" } });
+    // An import under the new key replaces the earlier outcome.
+    expect(await upload(post)).toMatchObject({ state: "uploaded" });
+    expect(await lookup()).toMatchObject({ upload: { state: "uploaded", instancePostId: POST_ID } });
+  });
+
   it("keeps the page image's stored outcome next to a live record of a chosen image (T-013-F006)", async () => {
     const PAGE = `https://source.example/post/${Math.random()}`;
     const post = Object.assign(scrapedPost([]), {
