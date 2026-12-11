@@ -459,11 +459,13 @@ async function uploadPost(data: PostUploadCommandData, retryNote?: string) {
 
     if (data.sendNotifications && browser.notifications) {
       const createdPostUrl = getUrl(data.selectedSite.domain, "post", createdPost.id.toString());
+      // The post and the site, not the content's address, which can carry a signature (T-016).
+      const from = siteOf(post.name);
       browser.notifications.create(createdPostUrl, {
         type: "basic",
         iconUrl: browser.runtime.getURL("assets/icon-128.png"),
         title: data.selectedSite.domain,
-        message: `Uploaded ${post.contentUrl}`,
+        message: `Uploaded post ${createdPost.id}${from ? ` from ${from}` : ""}.`,
       });
     }
   } catch (ex: any) {

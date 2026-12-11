@@ -782,6 +782,10 @@ try {
   }
   const console_ = output.join("");
   const leaked = console_.includes(site.authToken) || console_.includes(tokenAuth.slice(6));
+  // No scraped, content or fetched address of the test pages (T-016).
+  const addressLines = console_.split("\n").filter((line) => line.includes(`${pages.origin}/`));
+  const addresses = addressLines.length;
+  if (process.env.SHOW_ADDRESS_LINES) for (const line of addressLines.slice(0, 40)) console.log(`  console: ${line.slice(0, 220)}`);
   // What the history keeps after every scenario, failures included (REQ-025).
   const storedEntries = await storedHistory();
   const found = historyProblems(storedEntries);
@@ -797,6 +801,13 @@ try {
     "verify",
     leaked ? "FAILED" : "ok",
     `${console_.split("\n").length} lines of browser output checked`,
+  );
+  record(
+    "no-address-in-console",
+    "verify",
+    addresses ? "FAILED" : "ok",
+    `${console_.split("\n").length} lines of browser output checked` +
+      (addresses ? `; ${addresses} name a test page's address` : ""),
   );
 } catch (ex) {
   failed = true;

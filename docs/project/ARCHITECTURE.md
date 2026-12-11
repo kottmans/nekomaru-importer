@@ -62,7 +62,8 @@ pinned in `package.json`.
    media itself. The source sent leaves out every fetched URL (T-008).
 4. It then gives new tags their category from the source site when the instance lacks tag
    import (T-007, T-008), adds the post to each pool, each failure shown as a warning that
-   leaves the post uploaded, and optionally shows a notification.
+   leaves the post uploaded, and optionally shows a notification. It names the post and
+   the site the page was read as, never the content's address (T-016).
 5. Every change is kept in the background page's operation registry and broadcast as
    `operation_updated`; an open popup applies the updates whose post key it holds.
 
@@ -177,7 +178,9 @@ each pool is tried, and failures are shown as a warning under the confirmation.
 
 **Errors are shown as text.** Every popup status uses `getErrorMessage`, so an error object
 is shown by its description or message. The console gets only the error's name and the
-request's method, endpoint and status (`describeError`, T-006), never that text. No Axios
+request's method, endpoint and status (`describeError`, T-006), never that text. Nor does
+it get a scraped, content or fetched address (T-016): the popup logs how many posts each
+page reader found, and that it set an image request's Referer, without the addresses. No Axios
 error, which carries the `Authorization` header in its configuration, leaves the API
 client: `requestError` turns each into the instance's own error, an unanswered error, a
 `RequestError` or a `CanceledError`. The popup and options page set Vue's `errorHandler`,

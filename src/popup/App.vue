@@ -64,7 +64,8 @@ onMounted(() => {
       const post = pop.getPostForContentUrl(details.url);
       if (post == undefined || !post.referrer) return {};
 
-      console.log(`Setting referrer to '${post.referrer}' for request to '${post.contentUrl}'.`);
+      // Neither address is logged: an image's address can carry a signature (T-016).
+      console.log("Setting the Referer of a request for a post's image.");
       // TODO: If the headers already have a 'Referer' header this will _not_ override that.
       // As far as I am aware the 'img' tag doesn't set this header, so it shouldn't be a problem.
       return { requestHeaders: [...(details.requestHeaders ?? []), { name: "Referer", value: post.referrer }] };

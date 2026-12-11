@@ -133,7 +133,10 @@ async function grabPost() {
     }
   }
 
-  console.dir(scrapeResults);
+  // How many posts each reader found, never the posts: they hold the page's addresses,
+  // signed media addresses included (T-016).
+  const found = scrapeResults.results.map((r) => `${r.posts.length} by ${r.engine}`).join(", ");
+  console.log(`The page readers found ${found || "no posts"}.`);
 
   // Clear current posts array
   pop.posts.splice(0);

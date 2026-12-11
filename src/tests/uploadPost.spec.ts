@@ -40,6 +40,8 @@ const ext = vi.hoisted(() => ({
   failRemove: false,
   /** While set, the history cannot be read from storage. */
   failGet: false,
+  /** The notifications the background page showed. */
+  notifications: [] as unknown[],
 }));
 
 vi.hoisted(() => {
@@ -59,7 +61,11 @@ vi.hoisted(() => {
       },
       getURL: (path: string) => path,
     },
-    notifications: { onClicked: { addListener: () => undefined }, create: () => undefined, clear: () => undefined },
+    notifications: {
+      onClicked: { addListener: () => undefined },
+      create: (...args: unknown[]) => void ext.notifications.push(JSON.parse(JSON.stringify(args))),
+      clear: () => undefined,
+    },
     tabs: { create: () => undefined },
     storage: {
       local: {
@@ -284,6 +290,7 @@ beforeEach(() => {
   ext.failSet = false;
   ext.failRemove = false;
   ext.failGet = false;
+  ext.notifications = [];
   instance = new FakeInstance();
   api.current = instance;
   consoleOutput = [];
@@ -841,6 +848,34 @@ describe("uploading a post with typed tags", () => {
       expect(info.state).toBe("uploaded");
       expect(info.tagImportUnknown).toBe(true);
     });
+  });
+});
+
+describe("addresses kept out of the console and notifications (T-016)", () => {
+  it("shows the post and the site in the notification, and logs no address", async () => {
+    const media = "https://cdn.example/image.png?sig=NotifySecretN";
+    const post = Object.assign(scrapedPost([]), {
+      name: "[danbooru] Post 7",
+      uploadMode: "content",
+      contentUrl: media,
+      pageUrl: "https://danbooru.donmai.us/posts/7?q=PageSecretP",
+      source: "https://danbooru.donmai.us/posts/7?q=PageSecretP",
+    });
+    instance.uploadTempFile.mockImplementationOnce(async (_url, _mode, onFetch) => {
+      onFetch?.("https://cdn2.example/final.png?sig=FinalSecretF", true);
+      return { token: "a-token" };
+    });
+
+    ext.infos = [];
+    await ext.listener?.(new BrowserCommand("upload_post", new PostUploadCommandData(post, site, true)));
+    await ext.listener?.(new BrowserCommand("find_similar", new FindSimilarCommandData(post, site)));
+
+    expect(ext.infos.at(-1)).toMatchObject({ state: "uploaded" });
+    expect(ext.notifications).toHaveLength(1);
+    expect(JSON.stringify(ext.notifications)).toContain(`Uploaded post ${POST_ID} from danbooru.`);
+    for (const text of [JSON.stringify(ext.notifications), consoleOutput.join("\n")]) {
+      expect(text).not.toMatch(/cdn\.example|cdn2\.example|NotifySecret|FinalSecret|PageSecret|danbooru\.donmai/);
+    }
   });
 });
 

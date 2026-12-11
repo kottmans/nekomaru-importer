@@ -85,7 +85,7 @@ T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
 
 ## T-016 — Keep scraped and content addresses out of the console and notifications
 
-**Status:** Ready (defined 2026-12-11); to be done before the signed release
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 4 (adjacent findings of T-014)
 **Depends on:** none
@@ -104,6 +104,30 @@ the console)
 
 - No scraped, content or fetched address reaches the console or a notification in the
   import and Find Similar paths; a test checks the console output and the notification.
+
+### Implementation record — 2026-12-11
+
+- **Popup:** the scrape results are no longer dumped with `console.dir`; the popup logs
+  how many posts each page reader found. Setting an image request's Referer is logged
+  without the referrer or the image's address (`src/popup/App.vue`), a third place found
+  while looking.
+- **Notification:** "Uploaded post <id> from <site>", the site being the page reader's
+  name when it is a known one, instead of the content's address.
+- **Tests:** `src/tests/uploadPost.spec.ts` records notifications; an upload and a Find
+  Similar with signed media, redirect and page addresses leave none of them in the
+  notification or the background page's console, and the notification names the post
+  and the site. Against the previous notification text, it fails.
+- **Firefox harness:** a new check, `no-address-in-console`, fails when any line of the
+  browser's output names a test page's address, the popup's included.
+- **The scraper library's own dump.** The Firefox harness's new check found the
+  `neo-scraper` library printing every scraped address with `console.dir` in the page's
+  console as well. Replacing `console.dir` for the call broke scraping in Firefox's
+  content script, so the content script now runs the library's own loop over its public
+  engines and fallback engine, in the same order, without the dump (`grabPost`).
+- **Results:** 288 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass;
+  web-ext lint 0 errors, 12 warnings, 1 notice, as at the baseline. Firefox harness
+  against the development instance: 26 checks passed, `no-address-in-console` included
+  (299 lines of browser output).
 
 <a id="t-008"></a>
 
