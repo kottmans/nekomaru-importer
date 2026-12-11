@@ -21,3 +21,4 @@ the reviewed revisions, findings, checks and subsequent rounds.
 | T-011 | Import and Find Similar feedback | [T-011 review](reviews/T-011.md) |
 | T-012 | Persistent history and safe retry design | [T-012 review](reviews/T-012.md) |
 | T-013 | Persistent history and safe retry | [T-013 review](reviews/T-013.md) |
+| T-014 | User-selected import image | [T-014 review](reviews/T-014.md) |
