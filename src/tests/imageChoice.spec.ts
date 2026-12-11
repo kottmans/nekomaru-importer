@@ -10,7 +10,7 @@ import {
   useScrapedImage,
   type RestorablePost,
 } from "~/imageChoice";
-import { postKeyOf, type OperationRecord } from "~/operations";
+import { chosenKeyOf, postKeyOf, type OperationRecord } from "~/operations";
 import { sourceToSend } from "~/attribution";
 
 const PAGE = "https://booru.example/posts/7";
@@ -121,7 +121,7 @@ describe("choosing another image (T-014)", () => {
     expect(p.contentSize).toBeUndefined();
     expect(p.resolution).toBeUndefined();
     expect(p.contentType).toBe("image");
-    expect(p.key).toBe(postKeyOf(PAGE, CHOSEN, p.name));
+    expect(p.key).toBe(chosenKeyOf(PAGE, CHOSEN, p.name));
     expect(p.scrapedKey).toBe(postKeyOf(PAGE, SCRAPED, p.name));
     expect(p.instanceSpecificData[INSTANCE]).toEqual({});
   });
@@ -152,6 +152,24 @@ describe("choosing another image (T-014)", () => {
     expect(p.scraped).toBeUndefined();
   });
 
+  it("gives the page reader's address its own key once the popup replaced it", () => {
+    // The key was made from the scraped address; a HEAD redirect or a preferred address
+    // then became the content. Choosing the scraped address again is another image, and
+    // must not find the key under which the replacement was staged.
+    const p = post();
+    p.contentUrl = "https://cdn.example/redirected.png";
+
+    chooseImage(p, SCRAPED);
+
+    expect(p.contentUrl).toBe(SCRAPED);
+    expect(p.key).toBe(chosenKeyOf(PAGE, SCRAPED, p.name));
+    expect(p.key).not.toBe(p.scrapedKey);
+  });
+
+  it("never gives a chosen image a scraped post's key", () => {
+    expect(chosenKeyOf(PAGE, CHOSEN, "n")).not.toBe(postKeyOf(PAGE, CHOSEN, "n"));
+  });
+
   it("choosing the page's own image is going back to it", () => {
     const p = post();
     chooseImage(p, CHOSEN);
@@ -163,7 +181,7 @@ describe("choosing another image (T-014)", () => {
 });
 
 describe("showing operations again in a reopened popup (T-014)", () => {
-  const chosenKey = postKeyOf(PAGE, CHOSEN, "[engine] Post 1");
+  const chosenKey = chosenKeyOf(PAGE, CHOSEN, "[engine] Post 1");
 
   it("switches to the chosen image when its operation is the most recent", () => {
     const p = post();

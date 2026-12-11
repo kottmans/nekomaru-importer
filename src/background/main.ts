@@ -160,11 +160,12 @@ interface StagedFile {
 /**
  * The staged file the background page keeps for the post on this instance, if any. A token
  * from anywhere else, such as the popup's copy of the post, is never used: without what was
- * fetched for it, the post's source could not be filtered.
+ * fetched for it, the post's source could not be filtered. Nor is a token staged from
+ * another address than the post's content now (T-014): it holds another file.
  */
-function keptFile(instanceId: string, postKey: string): StagedFile | undefined {
-  const record = registry.get(instanceId, postKey);
-  if (!record?.contentToken) return undefined;
+function keptFile(instanceId: string, post: Pick<ScrapedPostDetails, "key" | "contentUrl">): StagedFile | undefined {
+  const record = registry.get(instanceId, post.key);
+  if (!record?.contentToken || record.stagedUrl !== post.contentUrl) return undefined;
   return {
     token: record.contentToken,
     fetchedUrls: [...(record.fetchedUrls ?? [])],
@@ -177,7 +178,7 @@ function keptFile(instanceId: string, postKey: string): StagedFile | undefined {
  * Every URL fetched for it, by the browser or by the instance, is kept with its token.
  */
 async function stagedFile(szuru: SzurubooruApi, post: ScrapedPostDetails, instanceId: string, again = false) {
-  const kept = keptFile(instanceId, post.key);
+  const kept = keptFile(instanceId, post);
   if (kept && !again) return kept;
   // This fetch alone gets the post's Referer, through its own marker (see ~/referrer).
   const marker = post.referrer && browser.webRequest ? crypto.randomUUID() : undefined;
@@ -195,6 +196,7 @@ async function stagedFile(szuru: SzurubooruApi, post: ScrapedPostDetails, instan
     );
     const record = publish(instanceId, post, (r) => {
       r.contentToken = result.token;
+      r.stagedUrl = post.contentUrl;
       r.fetchedUrls = [...new Set([...(r.fetchedUrls ?? []), ...fetched.urls])];
       r.fetchChainIncomplete = r.fetchChainIncomplete || fetched.incomplete || undefined;
     });
@@ -236,7 +238,7 @@ async function uploadPost(data: PostUploadCommandData, retryNote?: string) {
     // Content uploads stage the file here, so that closing the popup does not stop them.
     let contentToken = useFile(
       post,
-      post.uploadMode == "content" ? await stagedFile(szuru, post, instanceId) : keptFile(instanceId, post.key),
+      post.uploadMode == "content" ? await stagedFile(szuru, post, instanceId) : keptFile(instanceId, post),
     );
 
     if (!contentToken) {

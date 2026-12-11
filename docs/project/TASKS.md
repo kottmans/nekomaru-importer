@@ -265,6 +265,45 @@ themselves, nothing is switched.
   - reopened the popup and found the import shown with the chosen image;
   - checked the messages for a `file:` address and for a missing image.
 
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-014.md#round-1) found three issues.
+
+**[T-014-F001](reviews/T-014.md#t-014-f001), a token staged for another image.** The
+popup makes a post's key from the scraped address, then may replace the content with a
+redirect target or a preferred address. Choosing the scraped address again gave it the
+scrape's key, so the background page reused the token staged for the replacement. Two
+changes, each enough on its own:
+- a chosen image gets a key of its own, `chosenKeyOf`, which never equals a scraped key;
+- the background page keeps the address each token was staged from, and `keptFile`
+  returns a token only for a post whose content is that address.
+
+**[T-014-F002](reviews/T-014.md#t-014-f002), the redirected address in the console.** The
+popup logged the address a HEAD request ended at, which the chooser now reaches with any
+address. It logs only that the address changed.
+
+**[T-014-F003](reviews/T-014.md#t-014-f003), HEAD refusals read as metadata.** The
+answer is read by `contentDetails` (`src/api/source.ts`). A 405 or 501 gives no details
+at all: no type error from a refusal page, and no size or type taken from it. The address
+is still used, as before T-014.
+
+**Tests.**
+- `src/tests/imageChoice.spec.ts`: the scraped address chosen after the popup replaced it
+  gets its own key; a chosen key never equals a scraped one.
+- `src/tests/uploadPost.spec.ts`: a token staged for a redirect target is not used for
+  the scraped address under the same key; the file is staged again.
+- `src/tests/source.spec.ts`: `contentDetails` reads a good answer, refuses a 404 and a
+  page, and reads nothing from a 405 or 501, whatever its headers say.
+- **Mutation check:** against the previous background page, the token test fails; against
+  the previous chooser key, 3 tests fail.
+- **Results:** 245 unit tests passed. eslint (one warning, unchanged from the baseline),
+  prettier, `tsc --noEmit` and the build pass.
+
+**Adjacent findings, not changed here** (AGENTS §7): the popup's `console.dir` of the
+scrape results prints every scraped address, and the background page's upload
+notification shows the content address. Both predate T-014; they are reported for a
+follow-up.
+
 <a id="t-008"></a>
 
 T-008, carried into this phase, is complete: [its record](COMPLETED_TASKS.md#t-008).

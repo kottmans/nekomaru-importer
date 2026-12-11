@@ -22,7 +22,7 @@ import { isMobile } from "~/env";
 import { DeepReadonly } from "vue";
 import { cfg, usePopupStore } from "~/stores";
 import SzurubooruApi from "~/api";
-import { headWithDeadline } from "~/api/source";
+import { contentDetails, headWithDeadline } from "~/api/source";
 import { describeCategoryProgress } from "~/tagCategories";
 import { describeError } from "~/logging";
 import { describeTagImport } from "~/tagImport";
@@ -470,36 +470,19 @@ async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: st
     // slow source site cannot hold up the popup (T-011).
     const res = await headWithDeadline(contentUrl, cfg.value.timeouts?.fetch ?? defaultTimeouts.fetch);
     recordFetch(post, contentUrl, res.url, res.redirected);
-    // A missing file must not become the content (T-014). Servers that refuse HEAD say
-    // nothing about the file, so 405 and 501 are not failures.
-    if (!res.ok && res.status != 405 && res.status != 501) {
-      throw new Error(`The address answered HTTP ${res.status}.`);
-    }
-    const size = res.headers.get("Content-Length");
-    const type = res.headers.get("Content-Type");
-
-    if (type) {
-      if (type.indexOf("text/html") != -1) {
-        // If we get a HTML page back it usually means that the request failed.
-        // Not all sites (e.g. e-hentai) reply with a 403.
-        throw new Error(
-          "Received a text/html content type. This probably means that we don't have permission to access the resource.",
-        );
-      }
-
-      const [_main, sub] = type.split("/");
-      if (sub) post.contentSubType = sub.toUpperCase();
-    }
-
-    // This should be after the type check, because the type check also checks whether the response we get is valid/unsable.
-    if (size) post.contentSize = parseInt(size);
+    // A missing file must not become the content; a refusal of HEAD itself says nothing
+    // about the file, so its headers are not read (T-014, see contentDetails).
+    const details = contentDetails(res);
+    if (details.subType) post.contentSubType = details.subType;
+    if (details.size) post.contentSize = details.size;
 
     // Update url if it changes. The url can change when:
     // a. the extraContentUrl was successfully loaded
     // b. because of redirects
     if (res.url != post.contentUrl) {
       // The developer needs to make sure that the remote server can load this URL if `post.uploadMode == 'url'`!
-      console.log(`Updating post.contentUrl to '${res.url}'`);
+      // Not the address itself: a fetched address can carry a signature (T-014).
+      console.log("Using the content address the request ended at.");
       post.contentUrl = res.url;
     }
 

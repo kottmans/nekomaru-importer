@@ -15,7 +15,7 @@ import {
 } from "~/models";
 import { describeCategoryProgress } from "~/tagCategories";
 import { tagPath } from "~/api/paths";
-import { postKeyOf } from "~/operations";
+import { chosenKeyOf, postKeyOf } from "~/operations";
 import { chooseImage } from "~/imageChoice";
 import { HISTORY_KEY, RESTARTED_MESSAGE, entryId } from "~/history";
 
@@ -1270,7 +1270,7 @@ describe("importing an image the user chose (T-014)", () => {
 
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({
-      postKey: postKeyOf(PAGE, CHOSEN, post.name),
+      postKey: chosenKeyOf(PAGE, CHOSEN, post.name),
       scrapedKey: post.scrapedKey,
       chosenContentUrl: CHOSEN,
       upload: { state: "uploaded", instancePostId: POST_ID },
@@ -1288,6 +1288,25 @@ describe("importing an image the user chose (T-014)", () => {
     expect(instance.uploadTempFile).toHaveBeenCalledTimes(2);
     expect(instance.uploadTempFile.mock.calls[1][0]).toBe(CHOSEN);
     expect(instance.createPost.mock.calls[0][1]).not.toBe(instance.uploadTempFile.mock.results[0].value);
+  });
+
+  it("never uses a token staged from another address under the same key", async () => {
+    // The popup made the key from the scraped address, then replaced the content with a
+    // redirect target; the file staged for that target is not the scraped address's file.
+    const post = scrapedThenChosen();
+    post.contentUrl = "https://cdn.example/redirected.png";
+    instance.uploadTempFile.mockImplementationOnce(async (url, _mode, onFetch) => {
+      onFetch?.(url, false);
+      return { token: "token-for-the-redirect-target" };
+    });
+    await send("find_similar", new FindSimilarCommandData(post, site));
+
+    post.contentUrl = SCRAPED;
+    await upload(post);
+
+    expect(instance.uploadTempFile).toHaveBeenCalledTimes(2);
+    expect(instance.uploadTempFile.mock.calls[1][0]).toBe(SCRAPED);
+    expect(instance.createPost.mock.calls[0][1]).toBe("restaged-token");
   });
 
   it("lets the instance fetch a chosen image in URL mode, still leaving it out of the source", async () => {

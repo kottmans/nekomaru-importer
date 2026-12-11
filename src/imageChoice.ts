@@ -6,7 +6,7 @@
  * post's source (see ~/attribution).
  */
 import type { ContentType } from "neo-scraper";
-import { applyRecord, postKeyOf, type OperationRecord } from "~/operations";
+import { applyRecord, chosenKeyOf, postKeyOf, type OperationRecord } from "~/operations";
 
 /** An image or video the content script found on the page. */
 export interface FoundImage {
@@ -154,7 +154,7 @@ export function chooseImage(post: ChoosablePost, url: string): void {
   post.resolution = undefined;
   post.chosenContentUrl = url;
   if (!post.fetchedUrls.includes(url)) post.fetchedUrls.push(url);
-  post.key = postKeyOf(post.pageUrl, url, post.name);
+  post.key = chosenKeyOf(post.pageUrl, url, post.name);
   forgetResults(post);
 }
 

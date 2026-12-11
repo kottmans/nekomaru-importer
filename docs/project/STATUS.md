@@ -18,7 +18,8 @@
 - Waiting for review, committed locally, not pushed:
   - [T-012](TASKS.md#t-012)'s design (2026-12-11):
     [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design), [DEC-009](DECISIONS.md#dec-009);
-  - [T-014](TASKS.md#t-014), choosing the image (2026-12-11);
+  - [T-014](TASKS.md#t-014), choosing the image (2026-12-11), with its review round 1
+    corrections (2026-12-11);
   - [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11).
   - **Firefox harness:** it passes all 25 checks, 23 scenarios and two secret checks,
     among them the new `choose-image`, `reload-during-import-then-retry`,

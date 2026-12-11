@@ -26,6 +26,8 @@ export interface OperationRecord {
   similar?: SimilarState;
   /** The staged content's token on this instance. */
   contentToken?: string;
+  /** The address the token's content was staged from; the token serves only that address (T-014). */
+  stagedUrl?: string;
   /** URLs requested or reached while staging (see ~/attribution). */
   fetchedUrls?: string[];
   fetchChainIncomplete?: boolean;
@@ -42,6 +44,15 @@ export interface OperationRecord {
 /** A post's key: its page URL, its content URL as scraped, and its name in the popup. */
 export function postKeyOf(pageUrl: string, contentUrl: string, name: string): string {
   return [pageUrl, contentUrl, name].join("\n");
+}
+
+/**
+ * The key of an image the user chose (T-014). It never equals a scraped post's key, even
+ * for the address the page reader gave before the popup replaced it with a redirect target
+ * or a preferred address: that key's results and staged file belong to the other image.
+ */
+export function chosenKeyOf(pageUrl: string, contentUrl: string, name: string): string {
+  return [pageUrl, contentUrl, name, "chosen"].join("\n");
 }
 
 export class OperationRegistry {
