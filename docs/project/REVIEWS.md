@@ -23,3 +23,4 @@ the reviewed revisions, findings, checks and subsequent rounds.
 | T-013 | Persistent history and safe retry | [T-013 review](reviews/T-013.md) · [Round 4](reviews/T-013.md#round-4) |
 | T-014 | User-selected import image | [T-014 review](reviews/T-014.md) · [Round 2](reviews/T-014.md#round-2) |
 | T-015 | Requested image address and disjoint operation keys | [T-015 review](reviews/T-015.md) |
+| T-016 | Address privacy in diagnostics and notifications | [T-016 review](reviews/T-016.md) |
