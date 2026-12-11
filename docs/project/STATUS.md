@@ -18,8 +18,11 @@
 - Waiting for review, committed locally, not pushed:
   - [T-012](TASKS.md#t-012)'s design (2026-12-11):
     [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design), [DEC-009](DECISIONS.md#dec-009);
-  - [T-014](TASKS.md#t-014), choosing the image (2026-12-11). The Firefox harness passes
-    all 21 scenarios, the new `choose-image` among them.
+  - [T-014](TASKS.md#t-014), choosing the image (2026-12-11);
+  - [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11).
+  - **Firefox harness:** it passes all 25 checks, 23 scenarios and two secret checks,
+    among them the new `choose-image`, `reload-during-import-then-retry`,
+    `restart-keeps-history` and `history-clear`.
 
 ## Completed
 
@@ -63,10 +66,10 @@
 
 ## Next
 
-1. Phase 4, scoped by the maintainer on 2026-12-10 ([DEC-008](DECISIONS.md#dec-008)):
-   - [T-012](TASKS.md#t-012): design persistent history and safe retry;
-   - [T-013](TASKS.md#t-013): implement them;
-   - [T-014](TASKS.md#t-014): let the user choose the image to import.
+1. The review of Phase 4 ([DEC-008](DECISIONS.md#dec-008)): T-012's design, T-013 and
+   T-014, built on 2026-12-11. When it passes, Phase 4's exit criteria are checked and
+   the work is pushed with the maintainer's approval.
+2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
 

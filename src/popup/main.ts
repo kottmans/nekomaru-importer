@@ -6,6 +6,7 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import App from "./App.vue";
 import PopupMain from "./pages/PopupMain.vue";
 import MergePost from "./pages/MergePost.vue";
+import PopupHistory from "./pages/PopupHistory.vue";
 
 // Firefox automatically makes the popup as large as can be, Chrome doesn't.
 // However setting the width to 780px gives us horizontal scrollbars on Firefox.
@@ -16,6 +17,7 @@ if (isChrome && !isMobile) {
 const routes = [
   { path: "/", component: PopupMain },
   { name: "merge", path: "/merge/:siteId/:postId", component: MergePost, props: true },
+  { name: "history", path: "/history", component: PopupHistory },
 ];
 
 const router = createRouter({

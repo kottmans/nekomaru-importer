@@ -157,6 +157,19 @@ export class PostUploadInfo {
   tagImportUnknown?: boolean;
   /** Pools the post could not be added to, after it was created. */
   poolsError?: string;
+  /** Set while a retry looks for the post before uploading again (T-013). */
+  checking?: boolean;
+  /** A retry's checks need the user to decide before uploading (T-013). */
+  retry?: {
+    reason: "unchecked" | "source";
+    /** Posts with this source. */
+    postIds: number[];
+    /** Why the file could not be looked for. */
+    contentError?: string;
+    sourceFailed: boolean;
+  };
+  /** Said with the result of a retry that uploaded. */
+  retryNote?: string;
 }
 
 /** Request deadlines in seconds (ARCHITECTURE §3a). Stored settings without an options UI. */
@@ -183,6 +196,9 @@ export type BrowserCommandName =
   | "fetch"
   | "find_similar"
   | "get_operations"
+  | "retry_upload"
+  | "get_history"
+  | "clear_history"
   | "list_images"
   | "operation_updated";
 
@@ -204,6 +220,11 @@ export class PostUploadCommandData {
     public readonly setTagCategories: boolean = true,
     public readonly timeouts?: RequestTimeouts,
   ) {}
+}
+
+/** A retry the user started (T-013); `confirmed` is the "Upload anyway" after the checks. */
+export class RetryUploadCommandData extends PostUploadCommandData {
+  confirmed = false;
 }
 
 export class FindSimilarCommandData {

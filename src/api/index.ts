@@ -160,6 +160,15 @@ export default class SzurubooruApi {
     return (await this.apiPut("pool/" + id, updateRequest)).data;
   }
 
+  /** The IDs of the posts a query finds, at most `limit` (T-013's retry). */
+  async findPostIds(query: string, limit = 10): Promise<number[]> {
+    const params = new URLSearchParams({ query, limit: String(limit), fields: "id" });
+    const results = (await this.apiGet("posts/?" + params.toString())).data?.results;
+    return Array.isArray(results)
+      ? results.map((x: { id?: unknown }) => x.id).filter((x): x is number => typeof x == "number")
+      : [];
+  }
+
   async reverseSearch(contentUrl: string): Promise<ImageSearchResult> {
     const obj = { contentUrl };
     return (await this.apiPost("posts/reverse-search", obj)).data;

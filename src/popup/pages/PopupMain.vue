@@ -15,6 +15,7 @@ import {
   PoolDetails,
   FindSimilarCommandData,
   GetOperationsCommandData,
+  RetryUploadCommandData,
   defaultTimeouts,
 } from "~/models";
 import { isMobile } from "~/env";
@@ -297,26 +298,44 @@ async function usePageImage() {
   if (cfg.value.autoSearchSimilar) findSimilar(post);
 }
 
-async function upload() {
+/** After an unknown outcome or a failure, Import checks for the post first (REQ-026). */
+const retrying = computed(() => {
+  const state = instanceSpecificData.value?.uploadState?.state;
+  return state == "unknown" || state == "error";
+});
+
+async function upload(confirmed = false) {
   if (!cfg.value.selectedSiteId || !pop.selectedPost) return;
   const instanceSpecificData = (pop.selectedPost.instanceSpecificData[cfg.value.selectedSiteId] ??= {});
 
   // Don't try to upload if an exact copy is already on the server.
   if (instanceSpecificData.reverseSearchResult?.exactPostId) return;
+  if (instanceSpecificData.uploadState?.checking || instanceSpecificData.uploadState?.state == "uploading") return;
 
-  instanceSpecificData.uploadState = { state: "uploading" };
+  // A retry the user starts looks for the post before uploading again (ARCHITECTURE §3b).
+  const retry = confirmed || retrying.value;
+  const previous = instanceSpecificData.uploadState;
+  instanceSpecificData.uploadState = retry
+    ? { ...previous!, checking: !confirmed, retry: undefined }
+    : { state: "uploading" };
 
   // The background page stages the content and creates the post; its progress arrives as
   // operation updates, also in a popup opened later (ARCHITECTURE §3a).
   try {
-    const cmdData = new PostUploadCommandData(
+    const args = [
       cloneDeep(toRaw(pop.selectedPost)),
       <SzuruSiteConfig>cloneDeep(selectedSite.value),
       cfg.value.sendUploadNotifications,
       cfg.value.setTagCategories,
       cloneDeep(cfg.value.timeouts),
-    );
-    await browser.runtime.sendMessage(new BrowserCommand("upload_post", cmdData));
+    ] as const;
+    if (retry) {
+      const cmdData = new RetryUploadCommandData(...args);
+      cmdData.confirmed = confirmed;
+      await browser.runtime.sendMessage(new BrowserCommand("retry_upload", cmdData));
+    } else {
+      await browser.runtime.sendMessage(new BrowserCommand("upload_post", new PostUploadCommandData(...args)));
+    }
   } catch (ex: unknown) {
     instanceSpecificData.uploadState = { state: "error", error: getErrorMessage(ex) };
   }
@@ -573,9 +592,36 @@ useDark();
 
       <div v-if="instanceSpecificData?.uploadState?.state == 'unknown'" class="bg-danger">
         <span
-          >Outcome unknown: {{ instanceSpecificData.uploadState.error }} The post may have been created; use Find
-          similar to check.</span
+          >Outcome unknown: {{ instanceSpecificData.uploadState.error }} The post may have been created; Check and retry
+          looks for it before uploading again.</span
         >
+      </div>
+
+      <div v-if="instanceSpecificData?.uploadState?.checking">
+        <span>Checking whether the post is already on the instance…</span>
+      </div>
+
+      <div v-if="instanceSpecificData?.uploadState?.retry" class="bg-danger retry-prompt">
+        <span v-if="instanceSpecificData.uploadState.retry.reason == 'unchecked'"
+          >Couldn't look for the file on the instance: {{ instanceSpecificData.uploadState.retry.contentError }}</span
+        >
+        <span v-else>The file isn't on the instance, but posts with this source are:</span>
+        <span v-if="instanceSpecificData.uploadState.retry.postIds.length">
+          <a
+            v-for="postId in instanceSpecificData.uploadState.retry.postIds"
+            :key="postId"
+            :href="getActiveSitePostUrl(postId)"
+            style="margin-left: 5px"
+            >Post {{ postId }}</a
+          >
+        </span>
+        <span v-else-if="instanceSpecificData.uploadState.retry.sourceFailed"> The search by source failed too.</span>
+        <span v-else> No post with this source was found.</span>
+        <button class="primary" @click="upload(true)">Upload anyway</button>
+      </div>
+
+      <div v-if="instanceSpecificData?.uploadState?.retryNote">
+        <span>{{ instanceSpecificData.uploadState.retryNote }}</span>
       </div>
 
       <div v-if="instanceSpecificData?.genericError" class="bg-danger">
@@ -675,7 +721,10 @@ useDark();
       <PopupSection>
         <template #header>
           <span>Basic info</span>
-          <font-awesome-icon icon="fa-solid fa-cog" class="cursor-pointer" @click="openOptionsPage" />
+          <span style="display: flex; gap: 10px; align-items: center">
+            <router-link to="/history">History</router-link>
+            <font-awesome-icon icon="fa-solid fa-cog" class="cursor-pointer" @click="openOptionsPage" />
+          </span>
         </template>
 
         <div class="section-row" v-if="pop.selectedPost?.resolution || pop.selectedPost?.contentSize">
@@ -799,7 +848,7 @@ useDark();
       <div class="popup-section">
         <div style="display: flex; gap: 5px">
           <button v-if="!cfg.autoSearchSimilar" class="primary" @click="clickFindSimilar">Find similar</button>
-          <button class="primary full" @click="upload">Import</button>
+          <button class="primary full" @click="upload()">{{ retrying ? "Check and retry" : "Import" }}</button>
           <!-- TODO: Add button to open this popup in fullscreen. -->
         </div>
       </div>

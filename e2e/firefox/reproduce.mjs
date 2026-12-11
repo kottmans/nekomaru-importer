@@ -95,6 +95,10 @@ async function setUp() {
     "browser.aboutwelcome.enabled": false,
     "app.update.enabled": false,
     "extensions.update.enabled": false,
+    // The add-on is installed temporarily; across a restart (T-013) it is installed again,
+    // and these keep its storage and UUID, as a permanent installation would.
+    "extensions.webextensions.keepStorageOnUninstall": true,
+    "extensions.webextensions.keepUuidOnUninstall": true,
   };
   const profile = join(work, "profile");
   mkdirSync(profile);
@@ -172,6 +176,41 @@ async function watch(tab, seconds, every = 1) {
   }
   return { last: seen.at(-1).text, all: seen.map((s) => `t+${s.t}s "${s.text}"`).join(", ") };
 }
+/** Reload the add-on, as after an update: its background page starts again. */
+async function reloadAddon() {
+  const tab = await ff.openTab(`${EXT}/dist/options/index.html`);
+  await ff.eval(tab, `setTimeout(() => browser.runtime.reload(), 100), true`);
+  await sleep(3000);
+}
+/** Quit Firefox and start it again on the same profile, installing the add-on again. */
+async function restartFirefox() {
+  await ff.quit();
+  await sleep(1000);
+  ff = await launch({
+    firefox: opts.firefox,
+    profile: join(work, "profile"),
+    port: Number(opts.port),
+    onOutput: (chunk) => output.push(chunk.toString()),
+  });
+  await ff.send("webExtension.install", { extensionData: { type: "path", path: join(work, "ext") } });
+  pageTab = (await ff.contexts())[0].context;
+}
+/** The history the add-on keeps in extension storage, as stored. */
+async function storedHistory() {
+  const tab = await ff.openTab(`${EXT}/dist/options/index.html`);
+  const text = await ff.eval(tab, `browser.storage.local.get("history").then((x) => JSON.stringify(x.history ?? []))`);
+  await ff.close(tab);
+  return JSON.parse(text);
+}
+/** Open the popup's History page. */
+async function openHistory() {
+  const tab = await ff.openTab(`${EXT}/dist/popup/index.html#/history`);
+  for (let i = 0; i < 50 && (await ff.eval(tab, `!document.querySelector(".history")`)); i++) await sleep(100);
+  await sleep(500);
+  return tab;
+}
+const historyText = (tab) =>
+  ff.eval(tab, `(document.querySelector(".history")?.innerText ?? "").trim().replace(/\\s+/g, " ")`);
 const newest = async () => (await api("GET", "posts/?limit=1&fields=id,source,tags,checksum", tokenAuth)).results[0];
 const rules = (list) => (proxy.state.rules = list);
 const uploaded = (text) => /Uploaded post \d+/.test(text);
@@ -518,6 +557,105 @@ const scenarios = {
     );
   },
 
+  async "reload-during-import-then-retry"() {
+    // T-013: the add-on reloads while the instance is still creating the post. Reopened,
+    // the popup says the outcome is unknown; Check and retry finds the post and uploads
+    // nothing (REQ-023, REQ-026).
+    const delay = 10;
+    rules([{ method: "POST", path: /^\/api\/posts\/?$/, action: "delay", seconds: delay }]);
+    const n = RUN * 100 + ++pageNumber;
+    await showPage(n);
+    const before = (await newest())?.id ?? 0;
+    let tab = await openPopup();
+    await click(tab, "Import");
+    await sleep(2000);
+    await reloadAddon();
+    await sleep((delay - 1) * 1000);
+    rules([]);
+    const created = await newest();
+    await showPage(n); // the reloaded add-on's content script
+    tab = await openPopup();
+    const reopened = await watch(tab, 3);
+    const label = await ff.eval(
+      tab,
+      `[...document.querySelectorAll("button")].some((b) => b.innerText.trim() == "Check and retry")`,
+    );
+    await click(tab, "Check and retry");
+    const seen = await until(tab, 20, (t) => /Post already uploaded \(\d+\)/.test(t));
+    const after = await newest();
+    await ff.close(tab);
+    const history = await openHistory();
+    const listed = await historyText(history);
+    await ff.close(history);
+    check(
+      "reload-during-import-then-retry",
+      "T-013",
+      created.id > before &&
+        /Outcome unknown: The browser or the add-on restarted/.test(reopened.last) &&
+        label &&
+        seen.last.includes(`Post already uploaded (${created.id})`) &&
+        after.id == created.id &&
+        /Already on the instance/.test(listed),
+      `post ${created.id} created during the reload; reopened: ${reopened.all}; "Check and retry" shown: ${label}; ` +
+        `after it: ${seen.all}; newest post afterwards ${after.id}; history: "${listed.slice(0, 160)}"`,
+    );
+  },
+
+  async "restart-keeps-history"() {
+    // T-013: a finished import is shown again after the browser restarts (REQ-023).
+    rules([]);
+    const n = RUN * 100 + ++pageNumber;
+    await showPage(n);
+    let tab = await openPopup();
+    await click(tab, "Import");
+    const first = await until(tab, 10, uploaded);
+    await ff.close(tab);
+    await restartFirefox();
+    await showPage(n);
+    tab = await openPopup();
+    const reopened = await watch(tab, 3);
+    await ff.close(tab);
+    const history = await openHistory();
+    const listed = await historyText(history);
+    await ff.close(history);
+    const id = /Uploaded post (\d+)/.exec(first.last)?.[1];
+    check(
+      "restart-keeps-history",
+      "T-013",
+      !!id && reopened.last.includes(`Uploaded post ${id}`) && listed.includes(`Post ${id}`),
+      `before the restart: ${first.last}; after it the popup shows ${reopened.all}; history: "${listed.slice(0, 160)}"`,
+    );
+  },
+
+  async "history-clear"() {
+    // T-013: the history view lists operations and clears them (REQ-024). Before clearing,
+    // what every earlier scenario stored, failures included, is checked for secrets (REQ-025).
+    const tab = await openHistory();
+    const before = await historyText(tab);
+    const stored = await storedHistory();
+    const text = JSON.stringify(stored);
+    const secrets = [site.authToken, tokenAuth.slice(6), "contentToken", "fetchedUrls", "contentUrl"];
+    const found = secrets.filter((s) => text.includes(s));
+    await click(tab, "Clear history");
+    await click(tab, "Clear");
+    await sleep(500);
+    const after = await historyText(tab);
+    await ff.close(tab);
+    const left = (await storedHistory()).length;
+    const states = [...new Set(stored.map((e) => e.state))].sort().join(", ");
+    check(
+      "history-clear",
+      "T-013",
+      stored.length > 0 &&
+        found.length == 0 &&
+        /Imported|Failed|Outcome unknown/.test(before) &&
+        /No imports or searches yet/.test(after) &&
+        left == 0,
+      `${stored.length} entries stored (states ${states}), ${found.length} secrets in them; listed as ` +
+        `"${before.slice(0, 100)}…"; after clearing: "${after}", ${left} stored`,
+    );
+  },
+
   async "choose-image"() {
     // T-014: the page shows two images; the user imports the one the page reader did not take.
     rules([]);
@@ -616,6 +754,16 @@ try {
   }
   const console_ = output.join("");
   const leaked = console_.includes(site.authToken) || console_.includes(tokenAuth.slice(6));
+  // What the history keeps after every scenario, failures included (REQ-025).
+  const stored = JSON.stringify(await storedHistory());
+  const secrets = [site.authToken, tokenAuth.slice(6), "contentToken", "fetchedUrls", "contentUrl"];
+  const found = secrets.filter((s) => stored.includes(s));
+  record(
+    "no-secret-in-history",
+    "verify",
+    found.length ? "FAILED" : "ok",
+    `${stored.length} characters of stored history checked${found.length ? `; found ${found.length} secrets` : ""}`,
+  );
   record(
     "no-token-in-console",
     "verify",

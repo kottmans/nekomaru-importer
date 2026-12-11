@@ -84,7 +84,7 @@ maintainer's delegation as [DEC-009](DECISIONS.md#dec-009). Against the criteria
 
 ## T-013 — Implement persistent history and safe retry
 
-**Status:** Ready (T-012's design is written; its review runs alongside)
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-012
@@ -106,6 +106,77 @@ maintainer's delegation as [DEC-009](DECISIONS.md#dec-009). Against the criteria
 - Unit tests cover the stored record and the retry decision. The Firefox harness covers
   restart, reload, retry and clearing against the development instance.
 - No new permission is requested, and the Phase 2 checks still pass.
+
+### Implementation record — 2026-12-11
+
+Built to [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design) as T-012 designed it
+([DEC-009](DECISIONS.md#dec-009)). One wording changed: the stored message for an import
+a restart interrupted gives only the cause ("The browser or the add-on restarted before
+the instance answered."), because the popup already adds what to do after every unknown
+outcome.
+
+**What was built.**
+- **The history** (`src/history.ts`) is written through `publish`, so every import and
+  search is covered. An entry is written only when what it says changes.
+  - When the background page starts, it marks unfinished entries "outcome unknown" or
+    "interrupted".
+  - `get_operations` answers from the history for a post with no record in memory.
+- **The retry:**
+  - **The decision:** `retryDecision` in `src/retry.ts`, with the escaped
+    `source:*…*` query.
+  - **In the background:** `retry_upload` looks for the file with a reverse search, then
+    for each of up to three sources.
+  - **In the popup:** "Check and retry", the checking message, and the "Upload anyway"
+    question.
+- **The History page** lists entries newest first with their state in words, the page,
+  the post and any error. "Clear history" asks first. Entries of a removed instance are
+  dropped when the options change.
+- **API client:** `findPostIds`.
+
+**Tests.**
+- `src/tests/history.spec.ts` (35) covers:
+  - the safe description and page URL, and the hashed ID;
+  - reading back a stored value;
+  - each record-to-entry and entry-to-record case;
+  - the descriptions;
+  - the store's restart marking, limits, replacement, clearing, instance removal, write
+    order and unreadable storage.
+- `src/tests/retry.spec.ts` (6): every decision, the escaping and the sources checked.
+- `src/tests/uploadPost.spec.ts`, against the background page with a fake storage:
+  - an import shown again after a simulated restart;
+  - an interrupted import shown as unknown and not sent again;
+  - an interrupted search left to run again;
+  - **REQ-025:** after an upload failure and a search failure whose errors hold a
+    token, a Basic credential, a signed media address and an opaque ID, the stored
+    history holds none of them;
+  - clearing, and instance removal;
+  - the retry's link, upload, question and note paths, and that nothing uploads by
+    itself after an unknown outcome.
+- **Results:** unit tests 238 passed. eslint, prettier, `tsc` and the build pass.
+  `web-ext lint` gives 0 errors, 12 warnings and 1 notice, as at the baseline. The
+  manifest is unchanged, so no new permission is requested.
+
+**Firefox harness** (against the development instance, 2026-12-11):
+- **`reload-during-import-then-retry`:**
+  - the add-on reloads while the instance is still creating the post;
+  - reopened, the popup shows "Outcome unknown: The browser or the add-on restarted…"
+    and "Check and retry";
+  - the retry shows "Post already uploaded (N)" for that post, and no second post is
+    made;
+  - the History page says "Already on the instance".
+- **`restart-keeps-history`:** after Firefox quits and starts again on the same profile,
+  the popup on the page shows "Uploaded post N", and the History page lists it.
+  - The harness installs the add-on temporarily, so it sets Firefox's
+    `extensions.webextensions.keepStorageOnUninstall` and `keepUuidOnUninstall`. They keep
+    its storage across the reinstall, as a permanent installation does.
+- **`history-clear`:** before clearing, it checks that the history every earlier
+  scenario stored, failures included, holds neither the run's API token nor a token,
+  fetched-URL or content-URL field. Then it clears the history from the History page and
+  checks that storage is empty.
+- **The whole harness:** 25 checks passed, none failed. They are the 20 earlier scenarios,
+  these 3, and two checks for secrets: the console and the stored history. So the Phase 2
+  checks still pass.
+
 
 <a id="t-014"></a>
 

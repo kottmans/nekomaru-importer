@@ -33,6 +33,8 @@ pinned in `package.json`.
 - **Configuration**, including every instance's user name and API token, is kept in
   `browser.storage.local` under the key `config` (`src/stores/index.ts`,
   `src/composables/useStorageLocal.ts`). It persists across sessions.
+- **History** of imports and searches is kept in `browser.storage.local` under the key
+  `history`, written only by the background page (§3b, T-013).
 - **Popup state** (scraped posts, upload state, similarity results) is an in-memory Pinia
   store (`usePopupStore`) inside the popup page. Firefox destroys the popup page whenever
   the popup closes, which happens as soon as it loses focus, and this state goes with it.
@@ -180,7 +182,7 @@ unchanged and independent of the popup (REQ-016).
 
 <a id="arch-history-design"></a>
 
-## 3b. Persistent history and safe retry (T-012 design, to be implemented by T-013)
+## 3b. Persistent history and safe retry (T-012 design, implemented by T-013)
 
 Decided in [DEC-009](DECISIONS.md#dec-009) for REQ-023 to REQ-026. The in-memory registry
 of §3a stays as it is. It keeps the staged token and the fetched URLs, which are never
@@ -247,8 +249,9 @@ step's counter, are not written.
 
 **After a restart.** When the background page starts, it reads the history first.
 - An import still `uploading` becomes `unknown`, with "The browser or the add-on
-  restarted before the instance answered. The post may have been created; use Check and
-  retry." It is never shown as uploaded or failed.
+  restarted before the instance answered." The popup adds, as for every unknown outcome,
+  that the post may have been created and that Check and retry looks for it. It is never
+  shown as uploaded or failed.
 - A search still `searching` becomes `interrupted`. A search creates nothing, so it can
   simply run again.
 
@@ -301,6 +304,21 @@ uploads:
 The decision is one pure function (`retryDecision`), unit-tested apart from the requests.
 From the history view, an `unknown` or failed import offers only "Open the page", since
 the history keeps no content, tags or token to upload with.
+
+**As implemented (T-013).**
+- **Where the code is:** `src/history.ts` (the entry, its reductions, the store),
+  `src/retry.ts` (the decision and the source query), the background page's `publish`,
+  `get_operations`, `retry_upload`, `get_history` and `clear_history`, and the popup's
+  History page (`src/popup/pages/PopupHistory.vue`, linked from "Basic info").
+- **Import button:** for an upload whose state is `unknown` or `error`, it reads "Check
+  and retry" and sends `retry_upload`.
+- **While checking,** the popup says "Checking whether the post is already on the
+  instance…".
+- **A question** lists the posts found by source as links, with "Upload anyway".
+- **An upload made after a failed source search** says so under its result.
+- **History writes** are queued, so the last change is the one stored. A stored value
+  that does not read as an entry is dropped, and every text field is reduced again when
+  read.
 
 
 

@@ -12,10 +12,13 @@ import {
   FetchCommandData,
   FindSimilarCommandData,
   GetOperationsCommandData,
+  RetryUploadCommandData,
   ScrapedPostDetails,
   SimpleSimilarPost,
 } from "~/models";
 import { OperationRecord, OperationRegistry, snapshot } from "~/operations";
+import { HistoryStore, entryFromRecord, entryId, recordFromEntry, sameEntry, type HistoryStorage } from "~/history";
+import { retryDecision, sourceQuery, sourcesToCheck, type ContentCheck, type SourceCheck } from "~/retry";
 import { isUnanswered } from "~/api/errors";
 import { isChrome } from "~/env";
 import type { WebRequest } from "webextension-polyfill";
@@ -41,22 +44,99 @@ browser.notifications.onClicked.addListener((url) => {
 /** Operations whose results outlive the popup (ARCHITECTURE §3a). */
 const registry = new OperationRegistry();
 
+/** In memory, for a background page without extension storage, such as in tests. */
+function memoryStorage(): HistoryStorage {
+  const items: Record<string, unknown> = {};
+  return {
+    get: async (key) => (key in items ? { [key]: structuredClone(items[key]) } : {}),
+    set: async (values) => void Object.assign(items, structuredClone(values)),
+    remove: async (key) => void delete items[key],
+  };
+}
+
+/**
+ * Results kept in extension storage, so that they outlive a browser restart and an add-on
+ * reload (ARCHITECTURE §3b). Loading marks an import or search that a restart interrupted.
+ */
+const history = new HistoryStore(
+  (browser.storage?.local as HistoryStorage | undefined) ?? memoryStorage(),
+  () => Date.now(),
+  (ex) => console.error(`Couldn't keep the history: ${describeError(ex)}`),
+);
+history.load();
+
+/** The instances the options list, from the stored configuration (a JSON text). */
+function configuredInstanceIds(config: unknown): string[] | undefined {
+  try {
+    const value = typeof config == "string" ? JSON.parse(config) : config;
+    const sites = value?.sites;
+    if (!Array.isArray(sites)) return undefined;
+    return sites.map((site: { id?: unknown }) => site?.id).filter((id): id is string => typeof id == "string");
+  } catch {
+    return undefined;
+  }
+}
+
+// Removing an instance in the options removes its history.
+browser.storage?.onChanged?.addListener((changes, area) => {
+  if (area != "local" || !changes.config) return;
+  const ids = configuredInstanceIds(changes.config.newValue);
+  if (ids) history.keepInstances(ids);
+});
+
+type PublishedPost = Pick<ScrapedPostDetails, "key" | "scrapedKey" | "chosenContentUrl" | "name" | "pageUrl">;
+
+/** Writes to the history, one at a time, so the last change is the one kept. */
+let remembering: Promise<void> = Promise.resolve();
+
+/** Keep a reduced copy of a record in the history, when what it says changed. */
+function remember(instanceId: string, post: PublishedPost, record: OperationRecord) {
+  remembering = remembering.then(async () => {
+    try {
+      const id = await entryId(instanceId, post.key);
+      const scrapedId =
+        post.scrapedKey && post.scrapedKey != post.key ? await entryId(instanceId, post.scrapedKey) : undefined;
+      const previous = await history.get(id);
+      const entry = entryFromRecord(record, post, { id, scrapedId }, previous, Date.now());
+      if (entry && !sameEntry(entry, previous)) await history.put(entry);
+    } catch (ex) {
+      console.error(`Couldn't keep the history: ${describeError(ex)}`);
+    }
+  });
+}
+
 /**
  * Change a post's operation and tell any open popup. No popup being open is not an error.
- * The record notes an image the user chose, so that a reopened popup shows it (T-014).
+ * The record notes an image the user chose, so that a reopened popup shows it (T-014), and
+ * a reduced copy goes to the history (T-013).
  */
-function publish(
-  instanceId: string,
-  post: Pick<ScrapedPostDetails, "key" | "scrapedKey" | "chosenContentUrl">,
-  change: (record: OperationRecord) => void,
-): OperationRecord {
+function publish(instanceId: string, post: PublishedPost, change: (record: OperationRecord) => void): OperationRecord {
   const record = registry.update(instanceId, post.key, (r) => {
     if (post.scrapedKey && post.scrapedKey != post.key) r.scrapedKey = post.scrapedKey;
     if (post.chosenContentUrl) r.chosenContentUrl = post.chosenContentUrl;
     change(r);
   });
   browser.runtime.sendMessage(new BrowserCommand("operation_updated", snapshot(record))).catch(() => undefined);
+  remember(instanceId, post, snapshot(record));
   return record;
+}
+
+/**
+ * The records the popup asks for: those in memory, and for a post with none, one built
+ * from its stored entry. An entry made with an image the user chose is not matched by the
+ * page's key, because the chosen address is not stored (ARCHITECTURE §3b).
+ */
+async function operationsFor(instanceIds: string[], postKeys: string[]): Promise<OperationRecord[]> {
+  const live = registry.find(instanceIds, postKeys).map(snapshot);
+  const stored: OperationRecord[] = [];
+  for (const instanceId of instanceIds) {
+    for (const postKey of postKeys) {
+      if (live.some((r) => r.instanceId == instanceId && (r.postKey == postKey || r.scrapedKey == postKey))) continue;
+      const entry = await history.get(await entryId(instanceId, postKey));
+      if (entry) stored.push(recordFromEntry(entry, postKey));
+    }
+  }
+  return [...live, ...stored];
 }
 
 /** Referrers of content fetches made here, by the ID in each fetch's marker (~/referrer). */
@@ -136,12 +216,13 @@ function useFile(post: ScrapedPostDetails, file: StagedFile | undefined): string
   return file.token;
 }
 
-async function uploadPost(data: PostUploadCommandData) {
+async function uploadPost(data: PostUploadCommandData, retryNote?: string) {
   const instanceId = data.selectedSite.id;
   const post = data.post;
   const info: PostUploadInfo = {
     state: "uploading",
   };
+  if (retryNote) info.retryNote = retryNote;
   const pushInfo = () =>
     publish(instanceId, post, (r) => {
       r.upload = { ...info };
@@ -340,6 +421,85 @@ async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecor
   return snapshot(record);
 }
 
+/**
+ * A retry the user started (ARCHITECTURE §3b, "Safe retry"). The post is looked for by its
+ * file, then by its source; it is uploaded directly only when the file was checked and
+ * neither check found it. Otherwise the user decides, and "Upload anyway" comes back
+ * `confirmed`. Nothing here runs without the user's request.
+ */
+async function retryUpload(data: RetryUploadCommandData) {
+  if (data.confirmed) return uploadPost(data);
+  const instanceId = data.selectedSite.id;
+  const post = data.post;
+  // After a restart, only the history knows how the earlier attempt ended.
+  const stored = registry.get(instanceId, post.key)
+    ? undefined
+    : await history.get(await entryId(instanceId, post.key));
+  const before: PostUploadInfo = registry.get(instanceId, post.key)?.upload ??
+    (stored && recordFromEntry(stored, post.key).upload) ?? { state: "unknown" };
+  const show = (change: Partial<PostUploadInfo>) =>
+    publish(instanceId, post, (r) => {
+      r.upload = { ...before, checking: undefined, retry: undefined, retryNote: undefined, ...change };
+    });
+  show({ checking: true });
+
+  const szuru = SzurubooruApi.createFromConfig(data.selectedSite, data.timeouts);
+  let content: ContentCheck;
+  try {
+    let res;
+    try {
+      res = await szuru.reverseSearchToken((await stagedFile(szuru, post, instanceId)).token);
+    } catch (ex: any) {
+      if (ex?.name != "MissingOrExpiredRequiredFileError") throw ex;
+      res = await szuru.reverseSearchToken((await stagedFile(szuru, post, instanceId, true)).token);
+    }
+    content = { postId: res.exactPost?.id };
+  } catch (ex: unknown) {
+    console.error(`Couldn't look for the post by its file: ${describeError(ex)}`);
+    content = { failed: getErrorMessage(ex) };
+  }
+
+  let source: SourceCheck | undefined;
+  if ("failed" in content || !content.postId) {
+    try {
+      const sent = sourceToSend(post.source, post, post.uploadMode == "content" ? [] : [post.contentUrl]);
+      const ids: number[] = [];
+      for (const url of sourcesToCheck(post.pageUrl, sent)) ids.push(...(await szuru.findPostIds(sourceQuery(url))));
+      source = { postIds: ids };
+    } catch (ex: unknown) {
+      console.error(`Couldn't look for the post by its source: ${describeError(ex)}`);
+      source = { failed: getErrorMessage(ex) };
+    }
+  }
+
+  const decision = retryDecision(content, source);
+  switch (decision.action) {
+    case "link":
+      publish(instanceId, post, (r) => {
+        r.exactPostId = decision.postId;
+        r.upload = { state: "error" };
+      });
+      return;
+    case "upload":
+      return uploadPost(
+        data,
+        decision.sourceFailed
+          ? "The file was not on the instance; the search by source failed, so posts with this source were not checked."
+          : undefined,
+      );
+    case "confirm":
+      show({
+        retry: {
+          reason: decision.reason,
+          postIds: decision.postIds,
+          contentError: decision.contentError,
+          sourceFailed: decision.sourceFailed,
+        },
+      });
+      return;
+  }
+}
+
 async function updatePost(data: PostUpdateCommandData) {
   const info: PostUploadInfo = {
     state: "uploading",
@@ -394,8 +554,14 @@ async function messageHandler(cmd: BrowserCommand): Promise<any> {
       return findSimilar(cmd.data);
     case "get_operations": {
       const { instanceIds, postKeys } = <GetOperationsCommandData>cmd.data;
-      return registry.find(instanceIds, postKeys).map(snapshot);
+      return operationsFor(instanceIds, postKeys);
     }
+    case "retry_upload":
+      return retryUpload(cmd.data);
+    case "get_history":
+      return history.list();
+    case "clear_history":
+      return history.clear();
   }
 }
 
