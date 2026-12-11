@@ -20,3 +20,4 @@ the reviewed revisions, findings, checks and subsequent rounds.
 | T-010 | Popup feedback design | [T-010 review](reviews/T-010.md) |
 | T-011 | Import and Find Similar feedback | [T-011 review](reviews/T-011.md) |
 | T-012 | Persistent history and safe retry design | [T-012 review](reviews/T-012.md) |
+| T-013 | Persistent history and safe retry | [T-013 review](reviews/T-013.md) |
