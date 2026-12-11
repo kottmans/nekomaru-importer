@@ -20,6 +20,16 @@ export interface ContentDetails {
 }
 
 /**
+ * The content's address after a HEAD request for `requested`: the address the request
+ * ended at, unless the answer is a refusal of HEAD itself (405 or 501), which says nothing
+ * about the file or where it is. Then the requested address stays (T-015, T-014-F003).
+ */
+export function contentAddressAfter(requested: string, res: Pick<Response, "status" | "url">): string {
+  if (res.status == 405 || res.status == 501 || !res.url) return requested;
+  return res.url;
+}
+
+/**
  * Read a HEAD answer for the content's details (T-014). An error status other than a
  * refusal of HEAD itself (405, 501), and a web page, mean the address does not give the
  * file, and throw. A refusal is inconclusive: the address may well give the file, and the

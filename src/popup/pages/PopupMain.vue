@@ -22,7 +22,7 @@ import { isMobile } from "~/env";
 import { DeepReadonly } from "vue";
 import { cfg, usePopupStore } from "~/stores";
 import SzurubooruApi from "~/api";
-import { contentDetails, headWithDeadline } from "~/api/source";
+import { contentAddressAfter, contentDetails, headWithDeadline } from "~/api/source";
 import { describeCategoryProgress } from "~/tagCategories";
 import { describeError } from "~/logging";
 import { describeTagImport } from "~/tagImport";
@@ -479,11 +479,13 @@ async function updatePostWithRemoteInfo(post: ScrapedPostDetails, contentUrl: st
     // Update url if it changes. The url can change when:
     // a. the extraContentUrl was successfully loaded
     // b. because of redirects
-    if (res.url != post.contentUrl) {
+    // A refused HEAD request keeps the address asked for (T-015, see contentAddressAfter).
+    const address = contentAddressAfter(contentUrl, res);
+    if (address != post.contentUrl) {
       // The developer needs to make sure that the remote server can load this URL if `post.uploadMode == 'url'`!
       // Not the address itself: a fetched address can carry a signature (T-014).
       console.log("Using the content address the request ended at.");
-      post.contentUrl = res.url;
+      post.contentUrl = address;
     }
 
     return undefined;

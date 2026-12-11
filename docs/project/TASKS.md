@@ -37,7 +37,7 @@ T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
 
 ## T-015 — Close T-014's review limits
 
-**Status:** Ready (defined 2026-12-11); to be done before the signed release
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 4 (follow-up of T-014)
 **Depends on:** T-014
@@ -57,6 +57,29 @@ T-014 is complete: [its record](COMPLETED_TASKS.md#t-014).
   shows it, and fails against the current popup.
 - No scraped key equals a chosen key for any title, page or content address; a test
   with a title ending in the current marker shows it.
+
+### Implementation record — 2026-12-11
+
+- **The address after a refused HEAD request.** The popup's decision moves into
+  `contentAddressAfter(requested, answer)` (`src/api/source.ts`): the address the
+  request ended at, unless the answer is a 405 or 501, which says nothing about the file,
+  or names no address. Then the address asked for stays. `updatePostWithRemoteInfo` uses
+  it. The redirect's address is still recorded as fetched, so it is never sent as the
+  source.
+- **Disjoint keys.** `chosenKeyOf` returns a NUL character followed by a JSON structure
+  with `mode: "chosen"`, the page, the content address and the name. A scraped key
+  (`postKeyOf`, unchanged, so stored history keeps matching) starts with its page's
+  address, which holds no NUL, or with the line break after an empty one.
+- **Tests:** `src/tests/source.spec.ts`: a successful answer is followed; a redirected 405
+  and 501 keep the requested address; an answer without one keeps it. 
+  `src/tests/imageChoice.spec.ts`: no scraped key equals a chosen key for titles ending in
+  the old marker, JSON, a NUL or nothing, with or without a page; distinct chosen images
+  keep distinct keys.
+- **Mutation check:** the earlier chosen key fails the key test; following the redirect
+  of a 405 or 501 fails both HEAD tests.
+- **Results:** 288 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass;
+  web-ext lint 0 errors, 12 warnings, 1 notice, as at the baseline. Firefox harness: 26
+  checks passed, `choose-image` included.
 
 <a id="t-016"></a>
 

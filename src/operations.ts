@@ -50,9 +50,12 @@ export function postKeyOf(pageUrl: string, contentUrl: string, name: string): st
  * The key of an image the user chose (T-014). It never equals a scraped post's key, even
  * for the address the page reader gave before the popup replaced it with a redirect target
  * or a preferred address: that key's results and staged file belong to the other image.
+ * Its form says so (T-015): a structure with an explicit mode, after a NUL character. A
+ * scraped key starts with its page's address, which can hold no NUL, or with the line
+ * break that follows an empty one, so no title or address can make the two equal.
  */
 export function chosenKeyOf(pageUrl: string, contentUrl: string, name: string): string {
-  return [pageUrl, contentUrl, name, "chosen"].join("\n");
+  return "\u0000" + JSON.stringify({ mode: "chosen", pageUrl, contentUrl, name });
 }
 
 export class OperationRegistry {

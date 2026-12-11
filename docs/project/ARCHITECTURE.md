@@ -80,7 +80,9 @@ Choosing an image:
 - gives the post a key of its own (`chosenKeyOf`), so its operations and staged file are
   its own. A chosen image's key never equals a scraped post's key, even for the address
   the page reader gave before the popup replaced it with a redirect target or a preferred
-  address. `scrapedKey` keeps the scrape's key;
+  address. Since T-015 the two forms cannot meet whatever the title: a chosen key is a
+  structure with an explicit mode after a NUL character, and a scraped key starts with
+  its page's address. `scrapedKey` keeps the scrape's key;
 - reads the address's details with the popup's HEAD request. A failure is shown as
   "Couldn't load the image at this address: … Check the address, or choose another
   image." The import can still be tried. The popup's log says the address changed, never
@@ -90,8 +92,9 @@ A staged file's token is kept with the address it was staged from, and the backg
 reuses it only for a post whose content is still that address.
 
 The HEAD request treats an error status as a failure (`contentDetails` in
-`src/api/source.ts`). A refusal of HEAD itself (405, 501) is inconclusive: the address is
-used, and none of the answer's headers is read as the file's. Before, a missing
+`src/api/source.ts`). A refusal of HEAD itself (405, 501) is inconclusive: the address
+asked for is used even when the request was redirected first (`contentAddressAfter`,
+T-015), and none of the answer's headers is read as the file's. Before, a missing
 `extraContentUrl` replaced the content URL. "Use the page's image" goes back to what the
 page reader found. The chosen image then goes through the same staging, upload and
 duplicate checks as a scraped one.

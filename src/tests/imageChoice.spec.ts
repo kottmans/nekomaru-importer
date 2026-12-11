@@ -170,6 +170,19 @@ describe("choosing another image (T-014)", () => {
     expect(chosenKeyOf(PAGE, CHOSEN, "n")).not.toBe(postKeyOf(PAGE, CHOSEN, "n"));
   });
 
+  it("never gives a chosen image a scraped post's key, whatever the title or page (T-015)", () => {
+    // A title ending in the earlier marker made a scraped key equal to a chosen one.
+    for (const name of ["n\nchosen", '{"mode":"chosen"}', "\u0000", ""]) {
+      for (const page of [PAGE, ""]) {
+        expect(postKeyOf(page, CHOSEN, name)).not.toBe(chosenKeyOf(PAGE, CHOSEN, "n"));
+        expect(postKeyOf(page, CHOSEN, name)).not.toBe(chosenKeyOf(page, CHOSEN, name));
+        expect(postKeyOf(page, CHOSEN, name).startsWith("\u0000")).toBe(false);
+      }
+    }
+    // Different images, pages or titles keep different chosen keys.
+    expect(chosenKeyOf(PAGE, CHOSEN, "a\nb")).not.toBe(chosenKeyOf(PAGE, `${CHOSEN}\na`, "b"));
+  });
+
   it("choosing the page's own image is going back to it", () => {
     const p = post();
     chooseImage(p, CHOSEN);

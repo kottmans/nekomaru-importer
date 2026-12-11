@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { contentDetails, headWithDeadline } from "~/api/source";
+import { contentAddressAfter, contentDetails, headWithDeadline } from "~/api/source";
 
 describe("the popup's HEAD request to the source site", () => {
   afterEach(() => {
@@ -50,5 +50,23 @@ describe("reading a HEAD answer for the content's details (T-014)", () => {
   it.each([405, 501])("reads nothing from a refusal of HEAD (%i), whatever its headers say", (status) => {
     expect(contentDetails(answer(status, { "Content-Type": "text/html", "Content-Length": "99" }))).toEqual({});
     expect(contentDetails(answer(status, { "Content-Type": "application/json", "Content-Length": "5" }))).toEqual({});
+  });
+});
+
+describe("the content's address after a HEAD request (T-015)", () => {
+  const REQUESTED = "https://site.example/image.png";
+  const ENDED = "https://cdn.example/image.png?sig=SignedValue";
+  const answer = (status: number, url: string) => ({ status, url });
+
+  it("follows the address an answer ended at", () => {
+    expect(contentAddressAfter(REQUESTED, answer(200, ENDED))).toBe(ENDED);
+  });
+
+  it.each([405, 501])("keeps the requested address after a redirected refusal of HEAD (%i)", (status) => {
+    expect(contentAddressAfter(REQUESTED, answer(status, ENDED))).toBe(REQUESTED);
+  });
+
+  it("keeps the requested address when the answer names none", () => {
+    expect(contentAddressAfter(REQUESTED, answer(200, ""))).toBe(REQUESTED);
   });
 });
