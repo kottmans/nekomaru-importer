@@ -2,7 +2,7 @@
 
 **Purpose:** The current approved technical design and its boundaries.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 **Update when:** A component, message flow, storage use, permission or build mechanism
 changes.
 
@@ -214,8 +214,8 @@ pattern cannot recognize every secret. A field is set from one of:
   `-`, a state from its list, a post ID that is a positive safe integer, a finite
   distance, a time;
 - a name from a fixed list, the page readers' engines (`SITES` in `src/history.ts`);
-- a page link rebuilt from parts that pass a narrow grammar, under the provenance rule
-  below;
+- a post page's link, rebuilt from a site's host and a post number under the rule below
+  (amended after review round 2, 2026-12-11);
 - a note from a fixed list, whose text the extension writes (`NOTE_TEXT`).
 
 The instance's error text, the scraped title and any other text from a page or an answer
@@ -239,17 +239,29 @@ are never stored.
 | `startedAt`, `updatedAt` | Times in milliseconds |
 | `revision` | The registry revision (§3a), so the popup orders stored and live records alike |
 
-**The page link.** Kept only when all of these hold; otherwise the entry has no link and
-the History page shows the site's name, or "A page the history does not keep":
-- a named engine read the page. The generic reader also handles a direct media address,
-  whose page address is the media address;
-- the page address is not an address the content was fetched from: not the content URL,
-  the preferred address, the chosen address, nor any address the popup or the staging
-  reached. This is compared before and after the link is rebuilt;
-- the link rebuilds from http(s), host and port, at most eight path segments of at most
-  32 letters, digits and `._~-`, and only the query parameters a post page needs (`page`,
-  `s`, `id`, `q`), each with a short plain value. Any other parameter is left out. A path
-  that does not fit gives no link at all.
+**The page link (amended after review round 2, 2026-12-11).** A page address comes from
+whoever made the link, and a page reader takes it from the browser's address bar, so it
+can carry anything, a signed media address included. Neither the reader's name nor a
+comparison with the addresses fetched establishes that its parts are safe to keep. So a
+link is kept only for a post page of a site listed in `POST_PAGES` (`src/history.ts`), and
+is rebuilt from two checked values: the host, which must be one of that site's hosts
+exactly (no user, password or port), and the post's number. Nothing else of the address
+is copied: no query except Gelbooru's fixed one, no fragment, no other path segment.
+
+| Site (reader) | Hosts | Link kept |
+|---|---|---|
+| `danbooru` | `danbooru.donmai.us`, `safebooru.donmai.us` | `https://<host>/posts/<n>` |
+| `moebooru` | `yande.re`, `konachan.com`, `konachan.net` | `https://<host>/post/show/<n>` |
+| `gelbooru` | `gelbooru.com` | `https://gelbooru.com/index.php?page=post&s=view&id=<n>` |
+| `e621` | `e621.net`, `e926.net` | `https://<host>/posts/<n>` |
+| `zerochan` | `www.zerochan.net`, `zerochan.net` | `https://<host>/<n>` |
+| `pixiv` | `www.pixiv.net` | `https://www.pixiv.net/[en/]artworks/<n>` |
+| `twitter` | `x.com`, `twitter.com` | `https://<host>/i/status/<n>`, without the account name |
+
+`<n>` is at most 12 digits (20 for Twitter/X). Any other site, a page that is not a post
+page, and an address that does not fit give no link: the History page shows the site's
+name, or "A page the history does not keep". An entry already stored is read under the
+same rule, and storage is rewritten when that changes it.
 
 **Never stored (REQ-025):**
 - the instance's user name or token, or any request header;
@@ -295,7 +307,17 @@ stages the file or sends any request that can create the post. A restart at any 
 moment therefore finds that entry and shows the outcome as unknown. When the write fails,
 the import does not start: the popup shows "The import was not started, because the
 history could not be saved. The history lets a retry check for the post after a
-restart. Try again." Nothing was sent to the instance.
+restart. Try again." Nothing was sent to the instance. After review round 2:
+- only storage's acknowledgment of this import's own `uploading` entry counts. The entry
+  is written even when the history in memory already holds the same, and an import with
+  no entry to keep does not start;
+- an import for an instance the options no longer list does not start: "The import was
+  not started, because this instance is no longer in the options.";
+- when storage cannot be read, nothing is written over it: every write is refused, so no
+  import starts, and the next use reads again. Operations and retries still answer,
+  without stored records.
+- An options list with any instance ID the history would not keep is not read at all, so
+  it removes nothing.
 
 **After a restart.** When the background page starts, it reads the history first.
 - An import still `uploading` becomes `unknown`, with the note `restarted`: "The browser
@@ -339,14 +361,22 @@ on the post's page. It sends `retry_upload`, and the background page checks befo
 uploads:
 1. **By content.** It stages the file again and runs the reverse search. An exact match
    means the post exists: the entry becomes `duplicate` with that post, the popup links
-   to it, and nothing is uploaded.
+   to it, and nothing is uploaded. An answer whose match is not a post ID counts as a
+   check that could not be made.
 2. **By source.** It searches `source:*<address>*`, with `\` before each of the query
-   characters `* \ : - . ,`, for at most three addresses: the page and the source
-   entries, less every address the content was fetched from (`sourceToSend`, T-008),
-   including what this retry's staging reached. A search query reaches the instance and
-   its logs, so it carries only what may be sent as a source. Each address is searched
-   on its own; a failed search keeps what the others found. That finds a post whose
-   stored file differs, for example one the instance converted.
+   characters `* \ : - . ,`, for at most three addresses. A search query reaches the
+   instance and its logs with no staged file that would let the instance check it, so it
+   carries only what cannot be an address the content was fetched from (amended after
+   review round 2, 2026-12-11):
+   - the page's link as the history keeps it, a site's host and a post number;
+   - and, only when every fetched address is known, the page and the source entries less
+     those addresses (`sourceToSend`, T-008). They are known when the browser staged the
+     file in this retry (content mode) and saw every redirect. In URL mode the instance
+     fetches the file and its redirects are not visible; when staging fails, what the
+     browser saw is kept with the post, but the chain is not complete.
+
+   Each address is searched on its own; a failed search keeps what the others found.
+   That finds a post whose stored file differs, for example one the instance converted.
 3. **Decision:**
    - **Nothing found by either check:** the upload is sent, as a new attempt that the
      user started.

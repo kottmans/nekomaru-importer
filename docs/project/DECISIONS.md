@@ -31,7 +31,7 @@ Current navigation, maintained by the Planner.
 | [DEC-006](#dec-006) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [DEC-007](#dec-007) | Operation state in the background page, with deadlines | Accepted | — |
 | [DEC-008](#dec-008) | Phase 4 scope: persistent history, safe retry, choosing the image | Accepted | — |
-| [DEC-009](#dec-009) | History in `storage.local`, reduced to safe fields; retry checks content, then source | Accepted | [2026-12-11](#dec-009-amendment-1) |
+| [DEC-009](#dec-009) | History in `storage.local`, reduced to safe fields; retry checks content, then source | Accepted | [2026-12-11](#dec-009-amendment-1), [2026-12-11](#dec-009-amendment-2) |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -438,3 +438,37 @@ found no rule that the start of an import be stored before the post can be creat
   popup at the time, but is not kept.
 - An entry made on a page the generic reader handled has no link, only "A page the history
   does not keep".
+
+<a id="dec-009-amendment-2"></a>
+
+### Amendment — 2026-12-11, after review round 2
+
+[Review round 2](reviews/T-012.md#round-2) found that the page link could still keep
+values an outside party chose ([T-012-F001](reviews/T-012.md#t-012-f001)). A named reader
+takes the page address from the browser, so the reader's name does not make its parts
+safe, and the narrow grammar kept short opaque values in the path and in allowed query
+parameters. The comparison with fetched addresses could not help when the fetch chain was
+incomplete. [T-013 round 2](reviews/T-013.md#round-2) found the same about the retry's
+source search ([T-013-F004](reviews/T-013.md#t-013-f004)).
+
+**Decision, amended** (details in [ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design)):
+- **The page link is rebuilt from a site's host and a post number only,** for the sites
+  in a fixed table, each with its exact hosts and its post page's form. Any other page
+  has no link. Entries already stored are read under the same rule and rewritten.
+- **The retry's source search** carries that link, and other addresses only when every
+  address the content was fetched from is known: content mode, staged in this retry,
+  every redirect seen. Not in URL mode, and not after a failed staging.
+- **Storage acknowledges each import's own start,** and an unreadable history is never
+  written over.
+
+**Alternatives considered.**
+- **A narrower grammar.** Rejected: any grammar that keeps a part of the address chosen by
+  the link's author keeps whatever that author fits into it.
+- **Omitting the link for every site.** Rejected: the link to the post's page is most of
+  what makes an entry recognizable, and for the listed sites it holds only public values.
+
+**Consequences.**
+- Pages of other sites, and of the listed sites in another form than their post page,
+  have no link.
+- A Twitter/X link names no account.
+- In URL mode a retry's source search can find a post only by its page's link.

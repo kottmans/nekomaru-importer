@@ -25,7 +25,7 @@ Scoped by the maintainer on 2026-12-10 ([DEC-008](DECISIONS.md#dec-008)).
 
 ## T-012 — Design persistent history and safe retry
 
-**Status:** In Review (design written 2026-12-11)
+**Status:** In Review (design written 2026-12-11; amended after review rounds 1 and 2)
 **Owner:** Planner
 **Phase:** 4
 **Depends on:** T-011
@@ -97,6 +97,23 @@ maintainer's delegation as [DEC-009](DECISIONS.md#dec-009). Against the criteria
 The design also states how clearing and removed instances are ordered with other writes,
 and that the retry's source search uses only addresses that may be sent (T-013's
 findings, which follow from the same rules).
+
+### Review round 2 corrections — 2026-12-11
+
+[Review round 2](reviews/T-012.md#round-2) resolved T-012-F002 in the design and kept
+[T-012-F001](reviews/T-012.md#t-012-f001) open. A named reader takes the page address
+from the browser, so the reader's name does not make its parts safe. The narrow grammar
+kept short opaque values, and the comparison with fetched addresses could not help when
+the fetch chain was incomplete. [DEC-009](DECISIONS.md#dec-009-amendment-2) and
+[ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design) are amended:
+- the page link is rebuilt from a site's host, matched exactly, and a post number, for
+  the sites in a fixed table (Danbooru and Safebooru, yande.re and Konachan, Gelbooru,
+  e621 and e926, Zerochan, Pixiv, Twitter/X); any other page has no link, and entries
+  already stored are read and rewritten under the same rule;
+- the retry's source search carries that link, and other addresses only when every
+  fetched address is known (T-013-F004);
+- storage must acknowledge each import's own start, and an unreadable history is never
+  written over (T-013-F002).
 
 <a id="t-013"></a>
 
