@@ -67,19 +67,23 @@ matches upstream issue #50; its cause has not been reproduced.
 
 <a id="req-history"></a>
 
-## 4. Operation history — IMPORT-001, phase 2 (to be scoped)
+## 4. Operation history and import improvements — IMPORT-001, phase 2
 
-Considered, not committed. Source: Brief.
+Scoped by the maintainer on 2026-12-10 ([DEC-008](DECISIONS.md#dec-008)).
 
-- Persistent states per operation: pending, retrieving media, checking duplicates,
-  uploading, imported, exact duplicate, similar found, no similar, failed, outcome unknown.
-- Recent history with links to created or duplicate posts and similarity thumbnails;
-  progress where feasible; clearable history; retry; batch queues; configurable desktop
-  notifications.
-- An upload is never retried automatically when the first attempt may already have
-  created a post; retry checks for the existing post first.
-- History is kept in extension storage and never contains passwords, tokens, media
-  contents or sensitive diagnostics.
+| ID | Requirement | Source |
+|---|---|---|
+| REQ-023 | The result of each import and search survives a browser restart and an add-on reload: its state (such as imported, exact duplicate, failed or outcome unknown) and its link to the created or existing post. | Brief; maintainer (2026-12-10) |
+| REQ-024 | The user can see recent operations with those states and links, and can clear the history. | Brief; maintainer (2026-12-10) |
+| REQ-025 | History is kept in extension storage and never contains passwords, tokens, media contents or sensitive diagnostics. | Brief |
+| REQ-026 | An upload is never retried automatically when the first attempt may already have created a post. A retry the user starts first checks whether the post exists, and links to it instead of uploading again. | Brief; maintainer (2026-12-10) |
+| REQ-027 | The user can choose or correct which image on the page is imported, including when the page reader picked the wrong one or missed one. | Maintainer (2026-12-10; upstream #14) |
+
+**Not committed.** From the brief: progress where feasible, similarity thumbnails in the
+history, batch queues, and configurable desktop notifications. From the
+[feature candidates](../UPSTREAM.md#feature-candidates): importing several tabs at once
+and keyboard shortcuts (both need new permissions, NFR-004), an icon of the fork's own,
+importing a whole pool, ugoira animations, and reverse search through SauceNAO.
 
 <a id="req-packaging"></a>
 

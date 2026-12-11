@@ -29,6 +29,8 @@ Current navigation, maintained by the Planner.
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-006](#dec-006) |
 | [DEC-005](#dec-005) | No GitVersion; versioning is chosen with the Phase 5 release | Accepted | — |
 | [DEC-006](#dec-006) | The fork is self-contained; nothing is offered upstream | Accepted | — |
+| [DEC-007](#dec-007) | Operation state in the background page, with deadlines | Accepted | — |
+| [DEC-008](#dec-008) | Phase 4 scope: persistent history, safe retry, choosing the image | Accepted | — |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -303,3 +305,43 @@ an unanswered post creation as unknown, not failed, follows REQ-015: the post ma
   belong to Phase 4's history.
 - **Only add timeouts.** Ends the endless spinners but loses every result when the popup
   closes, the most common symptom.
+
+---
+
+<a id="dec-008"></a>
+
+## DEC-008 — Phase 4 scope: persistent history, safe retry, choosing the image
+
+**Status:** Accepted · **Date:** 2026-12-10 · **Source:** Maintainer, choosing from the
+Planner's options in conversation on 2026-12-10
+
+### Context
+
+Phase 2 keeps operation results in the background page's memory
+([DEC-007](#dec-007)), so a browser restart or an add-on reload during an import loses
+its result. REQUIREMENTS §4 listed history features as considered, not committed, and the
+[register](../UPSTREAM.md#feature-candidates) holds eight feature candidates.
+
+### Decision
+
+**In scope:**
+- History that survives a browser restart and an add-on reload, which the user can read
+  and clear (REQ-023 to REQ-025).
+- A retry that first checks for an existing post, and no automatic retry after an
+  attempt that may have created one (REQ-026).
+- Choosing or correcting the image to import (REQ-027; upstream #14).
+
+**Left out:** importing several tabs at once and keyboard shortcuts, an icon of the
+fork's own, and the brief's batch queues, progress display, similarity thumbnails and
+notification settings. They stay candidates.
+
+### Consequences
+
+- History moves from memory to extension storage, so what is stored has to be designed
+  against REQ-025 first (T-012): no tokens, passwords, media contents or sensitive
+  diagnostics.
+- No new permission is requested. Multi-tab import and shortcuts would need a permission
+  review (NFR-004), which is one reason they are left out.
+- Choosing the image also works around page reader misses, such as upstream #52 and #61,
+  without changing the `neo-scraper` package.
+- The server side of Phase 4 is scoped separately in the `nekomaru` repository.

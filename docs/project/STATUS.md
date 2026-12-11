@@ -1,6 +1,6 @@
 # Project Status — Nekomaru Importer
 
-**Current phase:** Phase 2 — Reliable feedback (IMPORT-001), exit criteria met; Phase 4 awaits its scope
+**Current phase:** Phase 4 — Operation history and import improvements: scoped (DEC-008), not started; Phase 2 complete
 **Overall state:** Phase 2 complete in the repository: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox, and the combined review approved every task with no open blocking finding (T-006-F002 verified); pushed up to `51dfe58` on 2026-12-10, CI passing
 **Last updated:** 2026-12-10
 **Last verified against repository:** 2026-12-10 (`main` and `origin/main` at `51dfe58`)
@@ -59,8 +59,10 @@ Nothing.
 
 ## Next
 
-1. Phase 4 scoping: the maintainer chooses its scope from the
-   [feature candidates](../UPSTREAM.md#feature-candidates).
+1. Phase 4, scoped by the maintainer on 2026-12-10 ([DEC-008](DECISIONS.md#dec-008)):
+   - [T-012](TASKS.md#t-012): design persistent history and safe retry;
+   - [T-013](TASKS.md#t-013): implement them;
+   - [T-014](TASKS.md#t-014): let the user choose the image to import.
 
 ## Current risks
 

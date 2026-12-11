@@ -49,8 +49,17 @@ review with no open blocking finding.
 
 ## Phase 4 — Operation history and import improvements
 
-**Goal:** Persistent history, retry and related features from REQUIREMENTS §4, as scoped
-by the maintainer after Phase 2.
+**Goal:** Results that survive a restart, a retry that cannot duplicate a post, and control
+over which image is imported.
+
+**Deliverables (scoped by the maintainer, 2026-12-10;
+[DEC-008](DECISIONS.md#dec-008)):** a design for persistent history and safe retry
+(T-012); their implementation (REQ-023 to REQ-026; T-013); choosing the image to import
+(REQ-027; T-014).
+
+**Exit criteria:** REQ-023 to REQ-027 are met and verified in Firefox against the
+development instance, with no new permission requested; existing functionality still
+works; and the work has an independent review with no open blocking finding.
 
 <a id="phase-5"></a>
 
