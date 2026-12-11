@@ -2038,7 +2038,14 @@ describe("a retry the user starts (T-013, REQ-026)", () => {
   });
 
   it("treats an exact match of any other shape, or an answer that is not one, as no check (T-013-F007)", async () => {
-    for (const answer of [{ exactPost: {}, similarPosts: [] }, { exactPost: 77, similarPosts: [] }, "not an answer"]) {
+    for (const answer of [
+      { exactPost: {}, similarPosts: [] },
+      { exactPost: 77, similarPosts: [] },
+      "not an answer",
+      [],
+      { unrelated: 1 },
+      { exactPost: null, similarPosts: "none" },
+    ]) {
       const post = await unknownFirst();
       instance.findPostIds.mockClear();
       instance.reverseSearchToken.mockResolvedValueOnce(answer);

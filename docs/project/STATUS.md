@@ -1,6 +1,6 @@
 # Project Status — Nekomaru Importer
 
-**Current phase:** Phase 4 — Operation history and import improvements: scoped (DEC-008), not started; Phase 2 complete
+**Current phase:** Phase 4 — Operation history and import improvements (DEC-008): exit criteria met on 2026-12-11, committed locally and waiting for the maintainer's approval to push; Phase 2 complete; Phase 5 follows
 **Overall state:** Phase 2 complete in the repository: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox, and the combined review approved every task with no open blocking finding (T-006-F002 verified); pushed up to `51dfe58` on 2026-12-10, CI passing
 **Last updated:** 2026-12-11
 **Last verified against repository:** 2026-12-10 (`main` and `origin/main` at `51dfe58`)
@@ -15,11 +15,6 @@
 
 ## In progress
 
-- [T-013](TASKS.md#t-013), persistent history and safe retry (2026-12-11), corrected after
-  review rounds 1 to 3; committed locally, not pushed. Round 3 (2026-12-11) approved
-  T-012's design and kept one Critical finding open on T-013: the retry took provenance
-  from a staging that was not its own. Its correction, with two non-blocking findings,
-  waits for round 4. The Firefox harness passes all 25 checks.
 - [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016), defined 2026-12-11 from T-014's
   review: T-014's two open limits, and addresses kept out of the console and
   notifications. Both Ready, before the signed release.
@@ -63,6 +58,20 @@
   source; an expired staged file is staged again once. Verified in Firefox; approved in
   round 2 of the combined review ([record](reviews/T-008.md)); pushed. Accepted limit: a
   redirected content fetch sends no automatic source.
+- [T-013](COMPLETED_TASKS.md#t-013) — results kept in a history that survives a browser
+  restart and an add-on reload, which the user can read and clear; Check and retry looks
+  for the post by its file, then by its source, before uploading again. Approved in round
+  4 ([record](reviews/T-013.md)); its last non-blocking finding was corrected and accepted
+  under the maintainer's delegation. Committed locally, not pushed.
+- **Phase 4 exit criteria met** (2026-12-11):
+  - REQ-023 to REQ-027 met and verified in Firefox against the development instance:
+    the harness's 25 checks, among them `choose-image`, `reload-during-import-then-retry`,
+    `restart-keeps-history` and `history-clear`;
+  - no new permission requested (the manifest is unchanged);
+  - existing functionality still works (the harness's earlier scenarios and 282 unit
+    tests);
+  - the independent review approved T-012, T-013 and T-014 with no open blocking finding;
+    T-014's two non-blocking limits are T-015.
 - [T-012](COMPLETED_TASKS.md#t-012) — the design of the persistent history and safe
   retry ([ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design),
   [DEC-009](DECISIONS.md#dec-009) and its two amendments). Approved in round 3
@@ -75,8 +84,7 @@
 
 ## Next
 
-1. Review round 4 of T-013 ([DEC-008](DECISIONS.md#dec-008)). When it passes, Phase 4's
-   exit criteria are checked and the work is pushed with the maintainer's approval.
+1. The push of Phase 4, after the maintainer's approval.
 2. [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016), before the signed release.
 3. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 

@@ -554,11 +554,13 @@ async function findSimilar(data: FindSimilarCommandData): Promise<OperationRecor
 
 /**
  * What a reverse search's answer says about the exact match: none, a post ID, or, for any
- * other shape, that the file could not be checked (T-013-F007).
+ * other shape, that the file could not be checked (T-013-F007). Only an answer of the
+ * search's own form (an object with its list of similar posts) can say there is none.
  */
 function contentCheckOf(res: unknown): ContentCheck {
   const unread = { failed: "The instance's answer to the search by file could not be read." };
-  if (!res || typeof res != "object") return unread;
+  if (!res || typeof res != "object" || Array.isArray(res)) return unread;
+  if (!Array.isArray((res as { similarPosts?: unknown }).similarPosts)) return unread;
   const match = (res as { exactPost?: unknown }).exactPost;
   if (match === undefined || match === null) return {};
   const id = typeof match == "object" ? (match as { id?: unknown }).id : undefined;
