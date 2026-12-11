@@ -18,7 +18,7 @@ import { tagPath } from "~/api/paths";
 import { chosenKeyOf, postKeyOf } from "~/operations";
 import { chooseImage } from "~/imageChoice";
 import { HISTORY_KEY, RESTARTED_MESSAGE, entryId } from "~/history";
-import { NOT_STARTED_MESSAGE } from "~/background/main";
+import { NOT_STARTED_MESSAGE, UNLISTED_MESSAGE } from "~/background/main";
 
 // These tests drive the background page's upload handler through its message listener,
 // with the extension APIs and the szurubooru API replaced by in-memory fakes.
@@ -38,6 +38,8 @@ const ext = vi.hoisted(() => ({
   setGate: undefined as Promise<void> | undefined,
   failSet: false,
   failRemove: false,
+  /** While set, the history cannot be read from storage. */
+  failGet: false,
 }));
 
 vi.hoisted(() => {
@@ -61,7 +63,10 @@ vi.hoisted(() => {
     tabs: { create: () => undefined },
     storage: {
       local: {
-        get: async (key: string) => (key in ext.stored ? { [key]: JSON.parse(JSON.stringify(ext.stored[key])) } : {}),
+        get: async (key: string) => {
+          if (ext.failGet && key == "history") throw new Error("The storage read failed.");
+          return key in ext.stored ? { [key]: JSON.parse(JSON.stringify(ext.stored[key])) } : {};
+        },
         set: async (items: Record<string, unknown>) => {
           if (ext.failSet) throw new Error("The storage write failed.");
           if (ext.setGate) await ext.setGate;
@@ -278,6 +283,7 @@ beforeEach(() => {
   ext.setGate = undefined;
   ext.failSet = false;
   ext.failRemove = false;
+  ext.failGet = false;
   instance = new FakeInstance();
   api.current = instance;
   consoleOutput = [];
@@ -1359,7 +1365,7 @@ describe("history in extension storage (T-013)", () => {
   it("keeps a finished import, and shows it again after a restart", async () => {
     const post = Object.assign(scrapedPost([]), {
       name: "[danbooru] Post 1",
-      pageUrl: "https://source.example/post/1?session=abc&id=1#top",
+      pageUrl: "https://danbooru.donmai.us/posts/1?session=abc&id=1#top",
     });
     await upload(post);
 
@@ -1367,7 +1373,7 @@ describe("history in extension storage (T-013)", () => {
       kind: "import",
       postId: POST_ID,
       site: "danbooru",
-      pageUrl: "https://source.example/post/1?id=1",
+      pageUrl: "https://danbooru.donmai.us/posts/1",
     });
     expect(await entryOf(post)).not.toHaveProperty("title");
     await restart();
@@ -1506,6 +1512,133 @@ describe("history in extension storage (T-013)", () => {
     expect(instance.uploadTempFile).not.toHaveBeenCalled();
   });
 
+  it("keeps of a named reader's page only the site's post link, rebuilt (T-013-F001)", async () => {
+    const pages = [
+      [
+        "[danbooru] Post",
+        "https://danbooru.donmai.us/posts/7?q=x&auth=PageSecretA",
+        "https://danbooru.donmai.us/posts/7",
+      ],
+      ["[danbooru] Post", "https://danbooru.donmai.us/posts/7/PageSecretB", ""],
+      ["[moebooru] Post", "https://cdn.example/a1/PageSecretC?s=x1&id=y2", ""],
+      ["[gelbooru] Post", "https://gelbooru.com/index.php?page=post&s=view&id=PageSecretD", ""],
+    ];
+    for (const [name, pageUrl, link] of pages) {
+      const post = Object.assign(scrapedPost([]), { name, pageUrl });
+      await upload(post);
+      expect((await entryOf(post, "uploaded")).pageUrl).toBe(link);
+    }
+    expect(JSON.stringify(ext.stored)).not.toMatch(/PageSecret|cdn\.example/);
+  });
+
+  it("rewrites at startup a link stored under the earlier rule (T-013-F001)", async () => {
+    const id = "c".repeat(64);
+    ext.stored[HISTORY_KEY] = [
+      {
+        v: 2,
+        id,
+        instanceId: site.id,
+        kind: "import",
+        site: "danbooru",
+        pageUrl: "https://booru.example/sig/LinkSecretL/1?id=LinkSecretM",
+        state: "uploaded",
+        postId: 3,
+        startedAt: Date.now(),
+        updatedAt: Date.now(),
+        revision: 1,
+      },
+    ];
+
+    await restart();
+
+    await vi.waitFor(() => expect(entries()).toEqual([expect.objectContaining({ id, pageUrl: "" })]));
+    expect(JSON.stringify(ext.stored)).not.toContain("LinkSecret");
+  });
+
+  it("does not start an import for an instance the options no longer list (T-013-F002)", async () => {
+    ext.stored.config = JSON.stringify({ sites: [{ id: "another-instance" }] });
+
+    const info = await upload(scrapedPost([]));
+
+    expect(info).toEqual({ state: "error", error: UNLISTED_MESSAGE });
+    expect(instance.uploadTempFile).not.toHaveBeenCalled();
+    expect(instance.createPost).not.toHaveBeenCalled();
+    expect(entries()).toEqual([]);
+  });
+
+  it("does not start an import whose entry the history would not keep (T-013-F002)", async () => {
+    const data = new PostUploadCommandData(
+      scrapedPost([]),
+      { ...site, id: "not an id" as SzuruSiteConfig["id"] },
+      false,
+      false,
+    );
+    ext.infos = [];
+
+    await ext.listener?.(new BrowserCommand("upload_post", data));
+
+    expect(ext.infos.at(-1)).toEqual({ state: "error", error: NOT_STARTED_MESSAGE });
+    expect(instance.uploadTempFile).not.toHaveBeenCalled();
+    expect(instance.createPost).not.toHaveBeenCalled();
+  });
+
+  it("still answers for operations and retries while the history cannot be read", async () => {
+    const post = Object.assign(scrapedPost([]), { uploadMode: "content" });
+    ext.failGet = true;
+    await restart();
+
+    expect(await operations(post)).toEqual([]);
+    const data = new RetryUploadCommandData(post, site, false);
+    await send("retry_upload", data);
+
+    expect(instance.reverseSearchToken).toHaveBeenCalled();
+    // The retry's own upload cannot start without the history.
+    expect(instance.createPost).not.toHaveBeenCalled();
+  });
+
+  it("has storage take each import's start, even one the history holds in memory (T-013-F002)", async () => {
+    const post = scrapedPost([]);
+    let answer!: (value: Record<string, unknown>) => void;
+    instance.createPost.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const first = upload(post);
+    await entryOf(post, "uploading");
+    // Storage no longer holds it, for example after being cleared outside the add-on.
+    delete ext.stored[HISTORY_KEY];
+    let storedAtCreation: string[] = [];
+    instance.createPost.mockImplementationOnce(async () => {
+      storedAtCreation = entries().map((e) => e.state);
+      return { id: POST_ID, tags: [] };
+    });
+
+    await upload(post);
+    answer({ id: POST_ID, tags: [] });
+    await first;
+
+    expect(storedAtCreation).toEqual(["uploading"]);
+  });
+
+  it("starts no import while the history cannot be read, and keeps what storage holds (T-013-F002)", async () => {
+    const earlier = scrapedPost([]);
+    // That import never gets an answer: a restart ends it.
+    instance.createPost.mockImplementationOnce(() => new Promise(() => undefined));
+    void upload(earlier);
+    await entryOf(earlier, "uploading");
+    ext.failGet = true;
+    // A restart while that import ran, and storage then cannot be read.
+    await restart();
+
+    const post = scrapedPost([]);
+    expect(await upload(post)).toEqual({ state: "error", error: NOT_STARTED_MESSAGE });
+    expect(instance.createPost).toHaveBeenCalledTimes(1);
+    expect(entries().map((e) => e.state)).toEqual(["uploading"]);
+
+    ext.failGet = false;
+    expect(await upload(post)).toMatchObject({ state: "uploaded" });
+    // The earlier start is read and marked as interrupted, not written over.
+    const earlierId = await entryId(site.id, earlier.key);
+    expect(entries().find((e) => e.id == earlierId)).toMatchObject({ state: "unknown", notes: ["restarted"] });
+  });
+
   it("is cleared on request", async () => {
     await upload(scrapedPost([]));
     await vi.waitFor(() => expect(entries()).toHaveLength(1));
@@ -1533,8 +1666,17 @@ describe("history in extension storage (T-013)", () => {
 
     ext.storageListener?.({ config: { newValue: JSON.stringify({ sites: [{ id: site.id }] }) } }, "local");
     ext.storageListener?.({ config: { newValue: "not json" } }, "local");
-    // A row without an ID makes the list unreadable, so nothing is taken as removed.
+    // A row without an ID, or with one the history would not keep, makes the list
+    // unreadable, so nothing is taken as removed (T-013-F005).
     ext.storageListener?.({ config: { newValue: JSON.stringify({ sites: [{ name: "no id" }] }) } }, "local");
+    ext.storageListener?.(
+      { config: { newValue: JSON.stringify({ sites: [{ id: site.id }, { id: "  " }] }) } },
+      "local",
+    );
+    ext.storageListener?.(
+      { config: { newValue: JSON.stringify({ sites: [{ id: "another" }, { id: "a b" }] }) } },
+      "local",
+    );
     expect(await send("get_history")).toHaveLength(1);
 
     ext.storageListener?.({ config: { newValue: JSON.stringify({ sites: [{ id: "another" }] }) } }, "local");
@@ -1747,5 +1889,70 @@ describe("a retry the user starts (T-013, REQ-026)", () => {
     expect(instance.findPostIds).not.toHaveBeenCalled();
     expect(instance.createPost).toHaveBeenCalledTimes(2);
     expect((await operations(post))[0].upload?.retryNote).toMatch(/could not all be looked for/);
+  });
+
+  const queries = () => instance.findPostIds.mock.calls.map((call) => call[0]);
+  const DANBOORU = "https://danbooru.donmai.us/posts/9";
+
+  it("searches only the page's post link in URL mode, where the instance fetches the content (T-013-F004)", async () => {
+    const post = Object.assign(await unknownFirst(), {
+      name: "[danbooru] Post",
+      uploadMode: "url",
+      pageUrl: `${DANBOORU}?q=PageSecretQ`,
+      contentUrl: "https://cdn.example/image.png",
+      // The instance's fetch was redirected here, which the extension cannot see.
+      source: `https://cdn2.example/image.png?sig=MediaSecretM\n${DANBOORU}`,
+    });
+
+    await retry(post);
+
+    expect(queries()).toEqual(["source:*https\\://danbooru\\.donmai\\.us/posts/9*"]);
+  });
+
+  it("searches only the page's post link when staging failed after a redirect (T-013-F004)", async () => {
+    const final = "https://cdn2.example/image.png?sig=FinalSecretF";
+    const post = Object.assign(await unknownFirst(), {
+      name: "[danbooru] Post",
+      pageUrl: DANBOORU,
+      // Another address than the one staged for the first attempt, so it is staged again.
+      contentUrl: "https://cdn.example/other.png",
+      source: `${final}\nhttps://other.example/post/2`,
+    });
+    instance.uploadTempFile.mockImplementationOnce(async (_url, _mode, onFetch) => {
+      onFetch?.(final, true);
+      throw { name: "DownloadError", title: "", description: "Staging failed." };
+    });
+
+    await retry(post);
+
+    expect(queries()).toEqual(["source:*https\\://danbooru\\.donmai\\.us/posts/9*"]);
+    // What the browser saw is kept with the post, as fetched.
+    expect(post.fetchedUrls).toContain(final);
+    expect(post.fetchChainIncomplete).toBe(true);
+    expect(instance.createPost).toHaveBeenCalledTimes(1);
+    expect((await operations(post))[0].upload).toMatchObject({ retry: { reason: "unchecked" } });
+  });
+
+  it("searches nothing when staging failed and the page has no post link (T-013-F004)", async () => {
+    const post = Object.assign(await unknownFirst(), { contentUrl: "https://cdn.example/other.png" });
+    instance.uploadTempFile.mockRejectedValueOnce({ name: "DownloadError", title: "", description: "Failed." });
+
+    await retry(post);
+
+    expect(instance.findPostIds).not.toHaveBeenCalled();
+    expect(instance.createPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats an exact match that is not a post ID as no check, and asks (T-013-F007)", async () => {
+    const post = await unknownFirst();
+    instance.reverseSearchToken.mockResolvedValueOnce({ exactPost: { id: "77" }, similarPosts: [] });
+
+    await retry(post);
+
+    expect(instance.findPostIds).toHaveBeenCalled();
+    expect(instance.createPost).toHaveBeenCalledTimes(1);
+    expect((await operations(post))[0]).toMatchObject({
+      upload: { retry: { reason: "unchecked", contentError: expect.stringMatching(/could not be read/) } },
+    });
   });
 });

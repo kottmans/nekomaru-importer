@@ -17,8 +17,19 @@ import {
   SimpleSimilarPost,
 } from "~/models";
 import { OperationRecord, OperationRegistry, snapshot } from "~/operations";
-import { HistoryStore, entryFromRecord, entryId, recordFromEntry, sameEntry, type HistoryStorage } from "~/history";
-import { retryDecision, sourceQuery, sourcesToCheck, type ContentCheck, type SourceCheck } from "~/retry";
+import {
+  HistoryStore,
+  entryFromRecord,
+  entryId,
+  isInstanceId,
+  pageLink,
+  recordFromEntry,
+  sameEntry,
+  siteOf,
+  type HistoryEntry,
+  type HistoryStorage,
+} from "~/history";
+import { isPostId, retryDecision, sourceQuery, sourcesToCheck, type ContentCheck, type SourceCheck } from "~/retry";
 import { isUnanswered } from "~/api/errors";
 import { isChrome } from "~/env";
 import type { WebRequest } from "webextension-polyfill";
@@ -63,12 +74,14 @@ const history = new HistoryStore(
   () => Date.now(),
   (ex) => console.error(`Couldn't keep the history: ${describeError(ex)}`),
 );
-history.load();
+// A failed read is logged by the store, and read again on next use.
+history.load().catch(() => undefined);
 
 /**
  * The instances the options list, from the stored configuration (a JSON text), or
- * undefined when it cannot be read as such. A list with any row lacking an ID is not
- * read at all, so that a malformed row is never taken for a removed instance.
+ * undefined when it cannot be read as such. A list with any row whose ID is not one the
+ * history keeps entries for is not read at all, so that a malformed row is never taken
+ * for a removed instance (T-013-F005).
  */
 function configuredInstanceIds(config: unknown): string[] | undefined {
   try {
@@ -76,7 +89,7 @@ function configuredInstanceIds(config: unknown): string[] | undefined {
     const sites = value?.sites;
     if (!Array.isArray(sites)) return undefined;
     const ids: unknown[] = sites.map((site: { id?: unknown }) => site?.id);
-    return ids.every((id): id is string => typeof id == "string" && id.length > 0) ? (ids as string[]) : undefined;
+    return ids.every(isInstanceId) ? (ids as string[]) : undefined;
   } catch {
     return undefined;
   }
@@ -125,41 +138,60 @@ type PublishedPost = Pick<
   "key" | "scrapedKey" | "chosenContentUrl" | "name" | "pageUrl" | "contentUrl" | "extraContentUrl" | "fetchedUrls"
 >;
 
+/** Thrown when an import must be remembered for an instance the options no longer list. */
+class UnlistedInstanceError extends Error {}
+
 /**
- * Keep a reduced copy of a record in the history (~/history), when what it says changed.
- * Resolves once storage holds it, or when there is nothing to keep, such as for an instance
- * the options no longer list; rejects when it could not be written.
+ * Keep a reduced copy of a record in the history (~/history), when what it says changed,
+ * or always when `write` is set. Resolves with the entry storage holds for the record, or
+ * undefined when there is nothing to keep, such as for an instance the options no longer
+ * list (for `write`, that rejects instead); rejects when it could not be written.
  */
-function remember(instanceId: string, post: PublishedPost, record: OperationRecord): Promise<void> {
+function remember(
+  instanceId: string,
+  post: PublishedPost,
+  record: OperationRecord,
+  write = false,
+): Promise<HistoryEntry | undefined> {
   return inHistoryOrder(async () => {
     const listed = await currentInstanceIds();
-    if (listed && !listed.includes(instanceId)) return;
+    if (listed && !listed.includes(instanceId)) {
+      if (write) throw new UnlistedInstanceError();
+      return undefined;
+    }
     const id = await entryId(instanceId, post.key);
     const scrapedId =
       post.scrapedKey && post.scrapedKey != post.key ? await entryId(instanceId, post.scrapedKey) : undefined;
     const previous = await history.get(id);
     const entry = entryFromRecord(record, post, { id, scrapedId }, previous, Date.now());
-    if (entry && !sameEntry(entry, previous)) await history.put(entry);
+    if (!entry) return undefined;
+    // An entry the same as the one in memory is not written again, unless `write` asks
+    // for storage's own acknowledgment of it.
+    if (!write && sameEntry(entry, previous)) return previous;
+    await history.put(entry);
+    return entry;
   });
 }
 
 /**
  * Change a post's operation and tell any open popup. No popup being open is not an error.
  * The record notes an image the user chose, so that a reopened popup shows it (T-014), and
- * a reduced copy goes to the history (T-013); `saved` settles when that write does.
+ * a reduced copy goes to the history (T-013); `saved` settles when that write does, with
+ * the entry storage holds (see remember, for `write` too).
  */
 function update(
   instanceId: string,
   post: PublishedPost,
   change: (record: OperationRecord) => void,
-): { record: OperationRecord; saved: Promise<void> } {
+  write = false,
+): { record: OperationRecord; saved: Promise<HistoryEntry | undefined> } {
   const record = registry.update(instanceId, post.key, (r) => {
     if (post.scrapedKey && post.scrapedKey != post.key) r.scrapedKey = post.scrapedKey;
     if (post.chosenContentUrl) r.chosenContentUrl = post.chosenContentUrl;
     change(r);
   });
   browser.runtime.sendMessage(new BrowserCommand("operation_updated", snapshot(record))).catch(() => undefined);
-  return { record, saved: remember(instanceId, post, snapshot(record)) };
+  return { record, saved: remember(instanceId, post, snapshot(record), write) };
 }
 
 /** `update`, for a change whose history entry nothing waits for. */
@@ -182,7 +214,8 @@ async function operationsFor(instanceIds: string[], postKeys: string[]): Promise
   for (const instanceId of instanceIds) {
     for (const postKey of postKeys) {
       if (live.some((r) => r.instanceId == instanceId && r.postKey == postKey)) continue;
-      const entry = await history.get(await entryId(instanceId, postKey));
+      // A history that cannot be read adds nothing; the popup still gets the live records.
+      const entry = await history.get(await entryId(instanceId, postKey)).catch(() => undefined);
       if (entry) stored.push(recordFromEntry(entry, postKey));
     }
   }
@@ -235,15 +268,28 @@ async function stagedFile(szuru: SzurubooruApi, post: ScrapedPostDetails, instan
   if (marker) referrers.set(marker, post.referrer!);
   const fetched: { urls: string[]; incomplete: boolean } = { urls: [post.contentUrl], incomplete: false };
   try {
-    const result = await szuru.uploadTempFile(
-      post.contentUrl,
-      post.uploadMode,
-      (finalUrl, redirected) => {
-        fetched.urls.push(finalUrl);
-        fetched.incomplete ||= redirected;
-      },
-      marker ? { [REFERRER_MARKER]: marker } : undefined,
-    );
+    let result;
+    try {
+      result = await szuru.uploadTempFile(
+        post.contentUrl,
+        post.uploadMode,
+        (finalUrl, redirected) => {
+          fetched.urls.push(finalUrl);
+          fetched.incomplete ||= redirected;
+        },
+        marker ? { [REFERRER_MARKER]: marker } : undefined,
+      );
+    } catch (ex) {
+      // What the browser saw before staging failed is still what was fetched: the post
+      // and its record keep it, so that no such address is sent or searched (T-013-F004).
+      for (const url of fetched.urls) recordFetch(post, url);
+      if (fetched.incomplete) post.fetchChainIncomplete = true;
+      registry.update(instanceId, post.key, (r) => {
+        r.fetchedUrls = [...new Set([...(r.fetchedUrls ?? []), ...fetched.urls])];
+        r.fetchChainIncomplete = r.fetchChainIncomplete || fetched.incomplete || undefined;
+      });
+      throw ex;
+    }
     const record = publish(instanceId, post, (r) => {
       r.contentToken = result.token;
       r.stagedUrl = post.contentUrl;
@@ -268,6 +314,9 @@ function useFile(post: ScrapedPostDetails, file: StagedFile | undefined): string
   return file.token;
 }
 
+/** Said when an import does not start because its instance is no longer in the options. */
+export const UNLISTED_MESSAGE = "The import was not started, because this instance is no longer in the options.";
+
 /** Said when an import does not start because the history could not be written. */
 export const NOT_STARTED_MESSAGE =
   "The import was not started, because the history could not be saved. The history lets a retry " +
@@ -289,15 +338,22 @@ async function uploadPost(data: PostUploadCommandData, retryNote?: string) {
     const szuru = SzurubooruApi.createFromConfig(data.selectedSite, data.timeouts);
 
     // The history holds the start before any request that can create the post, so that
-    // after a restart the outcome shows as unknown and a retry checks first (§3b).
+    // after a restart the outcome shows as unknown and a retry checks first (§3b). Only
+    // storage's acknowledgment of this import's own start lets it go on (T-013-F002).
     try {
-      await update(instanceId, post, (r) => {
-        r.upload = { ...info };
-      }).saved;
+      const kept = await update(
+        instanceId,
+        post,
+        (r) => {
+          r.upload = { ...info };
+        },
+        true,
+      ).saved;
+      if (kept?.state != "uploading") throw new Error("The start of the import was not kept.");
     } catch (ex: unknown) {
       console.error(`Couldn't keep the history: ${describeError(ex)}`);
       info.state = "error";
-      info.error = NOT_STARTED_MESSAGE;
+      info.error = ex instanceof UnlistedInstanceError ? UNLISTED_MESSAGE : NOT_STARTED_MESSAGE;
       pushInfo();
       return;
     }
@@ -503,7 +559,7 @@ async function retryUpload(data: RetryUploadCommandData) {
   // After a restart, only the history knows how the earlier attempt ended.
   const stored = registry.get(instanceId, post.key)
     ? undefined
-    : await history.get(await entryId(instanceId, post.key));
+    : await history.get(await entryId(instanceId, post.key)).catch(() => undefined);
   const before: PostUploadInfo = registry.get(instanceId, post.key)?.upload ??
     (stored && recordFromEntry(stored, post.key).upload) ?? { state: "unknown" };
   const show = (change: Partial<PostUploadInfo>) =>
@@ -512,18 +568,34 @@ async function retryUpload(data: RetryUploadCommandData) {
     });
   show({ checking: true });
 
+  // Whether every address the content was fetched from is known: only when the browser
+  // fetched it here and saw each redirect. In URL mode the instance fetches it, and a
+  // failed staging leaves the chain unknown (T-013-F004).
   const szuru = SzurubooruApi.createFromConfig(data.selectedSite, data.timeouts);
+  let traced = false;
   let content: ContentCheck;
   try {
+    const stage = async (again: boolean) => {
+      // What staging fetched is added to the post, so that no such address is searched for.
+      const token = useFile(post, await stagedFile(szuru, post, instanceId, again))!;
+      traced = post.uploadMode == "content" && !post.fetchChainIncomplete;
+      return token;
+    };
     let res;
     try {
-      // What staging fetched is added to the post, so that no such address is searched for.
-      res = await szuru.reverseSearchToken(useFile(post, await stagedFile(szuru, post, instanceId))!);
+      res = await szuru.reverseSearchToken(await stage(false));
     } catch (ex: any) {
       if (ex?.name != "MissingOrExpiredRequiredFileError") throw ex;
-      res = await szuru.reverseSearchToken(useFile(post, await stagedFile(szuru, post, instanceId, true))!);
+      res = await szuru.reverseSearchToken(await stage(true));
     }
-    content = { postId: res.exactPost?.id };
+    // An answer that is not a post ID leaves the post unchecked (T-013-F007).
+    const found: unknown = res?.exactPost?.id;
+    content =
+      found === undefined || found === null
+        ? {}
+        : isPostId(found)
+          ? { postId: found }
+          : { failed: "The instance's answer to the search by file could not be read." };
   } catch (ex: unknown) {
     console.error(`Couldn't look for the post by its file: ${describeError(ex)}`);
     content = { failed: getErrorMessage(ex) };
@@ -531,14 +603,15 @@ async function retryUpload(data: RetryUploadCommandData) {
 
   let source: SourceCheck | undefined;
   if ("failed" in content || !content.postId) {
-    // Only what may be sent as a source is searched for: the page and the source, less
-    // every address the content was fetched from (T-008). Each address is searched on its
-    // own, and a failure keeps what the others found.
-    const sendable = sourceToSend(
-      [post.pageUrl ?? "", post.source ?? ""].join("\n"),
-      post,
-      post.uploadMode == "content" ? [] : [post.contentUrl],
-    );
+    // A search query reaches the instance and its logs, with no staged file that lets the
+    // instance check it, so it carries only what cannot be a fetched address: the page's
+    // link as the history keeps it (a site's host and a post number), and, when every
+    // fetched address is known, the page and the source less those addresses (T-008).
+    // Each address is searched on its own, and a failure keeps what the others found.
+    const sendable = [
+      pageLink(siteOf(post.name), post.pageUrl),
+      traced ? sourceToSend([post.pageUrl ?? "", post.source ?? ""].join("\n"), post) : "",
+    ].join("\n");
     const addresses = sourcesToCheck(sendable);
     source = { postIds: [], failed: addresses.length ? undefined : "No address could be searched for." };
     for (const url of addresses) {

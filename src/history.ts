@@ -8,16 +8,14 @@
  * - hashes of the post's key, which holds the content address;
  * - the instance's ID, checked against its format;
  * - the site's name, when it is one of the page readers' names;
- * - a link to the page, only for a page a site's reader recognized, rebuilt from parts
- *   that pass a narrow grammar, and never when it is an address the content was fetched
- *   from;
+ * - a link to the page, only for a post page of a site listed in POST_PAGES, rebuilt from
+ *   the site's host and the post's number alone;
  * - states, post IDs and distances, each checked to be a value of its kind;
  * - notes from a fixed list, whose text is written here.
  *
  * No title, error text, user name, token, header, staged token, fetched address, tag, pool
  * or note text is stored. An older stored form is rewritten in this one when read.
  */
-import { comparableUrl } from "~/attribution";
 import type { OperationRecord } from "~/operations";
 import type { PostUploadInfo, PostUploadState, SimpleSimilarPost } from "~/models";
 
@@ -95,11 +93,9 @@ export interface HistoryEntry {
 
 const HASH = /^[0-9a-f]{64}$/;
 const INSTANCE_ID = /^[A-Za-z0-9_-]{1,100}$/;
-const PATH_SEGMENT = /^[A-Za-z0-9._~-]{1,32}$/;
-const PATH_SEGMENTS_MAX = 8;
-/** Query parameters a site's post page needs, such as Gelbooru's page, s and id. */
-const QUERY_NAMES: readonly string[] = ["page", "s", "id", "q"];
-const QUERY_VALUE = /^[A-Za-z0-9/_.-]{1,32}$/;
+
+/** Whether a value is an instance ID the history keeps entries for. */
+export const isInstanceId = (x: unknown): x is string => typeof x == "string" && INSTANCE_ID.test(x);
 
 const isPostId = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) > 0;
 const isNumber = (x: unknown): x is number => typeof x == "number" && Number.isFinite(x);
@@ -112,63 +108,83 @@ export function siteOf(name: string | undefined): string {
 }
 
 /**
- * The page link to store, or "": http(s), host and port, path segments of at most 32
- * letters, digits and `._~-`, at most eight of them, and only the query parameters a
- * post page needs, each with a short plain value. Nothing else in the URL is copied; a
- * path that does not fit gives no link at all.
+ * The post pages whose link the history keeps (T-013-F001): for each site's reader, the
+ * exact hosts its posts are on, and the post page's path (with Gelbooru's fixed query) for
+ * a post's number. A page address is under the control of whoever made the link and can
+ * carry anything; only the host, matched exactly, and the number are taken from it.
  */
-export function storableLink(text: string | undefined): string {
-  let url: URL;
-  try {
-    url = new URL(text ?? "");
-  } catch {
-    return "";
-  }
-  if (url.protocol != "http:" && url.protocol != "https:") return "";
-  const segments = url.pathname.split("/").filter(Boolean);
-  if (segments.length > PATH_SEGMENTS_MAX || !segments.every((s) => PATH_SEGMENT.test(s))) return "";
-  const query = new URLSearchParams();
-  for (const name of QUERY_NAMES) {
-    const value = url.searchParams.get(name);
-    if (value !== null && QUERY_VALUE.test(value)) query.set(name, value);
-  }
-  const path = "/" + segments.join("/") + (url.pathname.endsWith("/") && segments.length ? "/" : "");
-  const search = query.toString();
-  return `${url.protocol}//${url.host}${path}${search ? "?" + search : ""}`;
-}
+const POST_PAGES: Record<string, { hosts: readonly string[]; path(url: URL): string | undefined }> = {
+  danbooru: {
+    hosts: ["danbooru.donmai.us", "safebooru.donmai.us"],
+    path: (url) => numbered(url, /^\/posts\/(\d{1,12})\/?$/, (id) => `/posts/${id}`),
+  },
+  moebooru: {
+    hosts: ["yande.re", "konachan.com", "konachan.net"],
+    // The words after the number are the post's tags, and are dropped.
+    path: (url) => numbered(url, /^\/post\/show\/(\d{1,12})(?:\/[^/]*)?$/, (id) => `/post/show/${id}`),
+  },
+  gelbooru: {
+    hosts: ["gelbooru.com"],
+    path: (url) => {
+      const q = url.searchParams;
+      const id = q.get("id") ?? "";
+      const post = url.pathname == "/index.php" && q.get("page") == "post" && q.get("s") == "view";
+      return post && /^\d{1,12}$/.test(id) ? `/index.php?page=post&s=view&id=${id}` : undefined;
+    },
+  },
+  e621: {
+    hosts: ["e621.net", "e926.net"],
+    path: (url) => numbered(url, /^\/posts\/(\d{1,12})\/?$/, (id) => `/posts/${id}`),
+  },
+  zerochan: {
+    hosts: ["www.zerochan.net", "zerochan.net"],
+    path: (url) => numbered(url, /^\/(\d{1,12})\/?$/, (id) => `/${id}`),
+  },
+  pixiv: {
+    hosts: ["www.pixiv.net"],
+    path: (url) => {
+      const match = /^\/(en\/)?artworks\/(\d{1,12})\/?$/.exec(url.pathname);
+      return match ? `/${match[1] ? "en/" : ""}artworks/${match[2]}` : undefined;
+    },
+  },
+  twitter: {
+    hosts: ["x.com", "twitter.com"],
+    // The account name in the address is not kept; the post's number finds the post.
+    path: (url) => numbered(url, /^\/[A-Za-z0-9_]{1,15}\/status\/(\d{1,20})(?:\/.*)?$/, (id) => `/i/status/${id}`),
+  },
+};
 
-/** What the background page knows of a post, besides its operation record. */
-export interface PostFacts {
-  name?: string;
-  pageUrl?: string;
-  contentUrl?: string;
-  extraContentUrl?: string;
-  chosenContentUrl?: string;
-  fetchedUrls?: readonly string[];
+/** A post page's path rebuilt from the number `pattern` finds in the address's path. */
+function numbered(url: URL, pattern: RegExp, build: (id: string) => string): string | undefined {
+  const id = pattern.exec(url.pathname)?.[1];
+  return id ? build(id) : undefined;
 }
 
 /**
- * The page link an entry keeps: only for a page one of the sites' readers recognized, and
- * never when the page is, before or after reduction, an address the content was fetched
- * from (such a page is the image itself, and its address can carry a signature).
+ * The page link an entry keeps, or "": only a post page of the site the page was read as,
+ * on one of that site's hosts (no user, password or port), rebuilt as
+ * `https://<host><post page path>` from the post's number. Query, fragment and every other
+ * part of the address are dropped. Also the only page address a retry may look for.
  */
-export function pageLink(post: PostFacts, site: string, record?: Pick<OperationRecord, "fetchedUrls">): string {
-  if (!site) return "";
-  const link = storableLink(post.pageUrl);
-  if (!link) return "";
-  const fetched = new Set(
-    [
-      post.contentUrl,
-      post.extraContentUrl,
-      post.chosenContentUrl,
-      ...(post.fetchedUrls ?? []),
-      ...(record?.fetchedUrls ?? []),
-    ]
-      .filter(isText)
-      .map(comparableUrl),
-  );
-  if (fetched.has(comparableUrl(post.pageUrl ?? "")) || fetched.has(comparableUrl(link))) return "";
-  return link;
+export function pageLink(site: string, pageUrl: string | undefined): string {
+  const page = Object.hasOwn(POST_PAGES, site) ? POST_PAGES[site] : undefined;
+  if (!page) return "";
+  let url: URL;
+  try {
+    url = new URL(pageUrl ?? "");
+  } catch {
+    return "";
+  }
+  if (url.protocol != "https:" && url.protocol != "http:") return "";
+  if (url.username || url.password || url.port || !page.hosts.includes(url.hostname)) return "";
+  const path = page.path(url);
+  return path ? `https://${url.hostname}${path}` : "";
+}
+
+/** What the background page knows of a post that its entry uses. */
+export interface PostFacts {
+  name?: string;
+  pageUrl?: string;
 }
 
 /** The hash a post's entry is stored under. */
@@ -207,7 +223,7 @@ export function entryFromRecord(
   previous: HistoryEntry | undefined,
   now: number,
 ): HistoryEntry | undefined {
-  if (!INSTANCE_ID.test(record.instanceId) || !HASH.test(ids.id)) return undefined;
+  if (!isInstanceId(record.instanceId) || !HASH.test(ids.id)) return undefined;
   const upload = record.upload;
   let kind: HistoryEntry["kind"];
   let state: string;
@@ -244,7 +260,7 @@ export function entryFromRecord(
     instanceId: record.instanceId,
     kind,
     site,
-    pageUrl: pageLink(post, site, record),
+    pageUrl: pageLink(site, post.pageUrl),
     state: state as HistoryEntry["state"],
     postId: isPostId(postId) ? postId : undefined,
     similar: storableSimilar(result ?? previous?.similar),
@@ -338,7 +354,7 @@ export function describeEntry(entry: HistoryEntry): string {
 export function readEntry(value: unknown): HistoryEntry | undefined {
   if (!value || typeof value != "object") return undefined;
   const v = value as Record<string, unknown>;
-  if (!isText(v.id) || !HASH.test(v.id) || !isText(v.instanceId) || !INSTANCE_ID.test(v.instanceId)) return undefined;
+  if (!isText(v.id) || !HASH.test(v.id) || !isInstanceId(v.instanceId)) return undefined;
   if (v.kind != "import" && v.kind != "search") return undefined;
   const states = v.kind == "import" ? IMPORT_STATES : SEARCH_STATES;
   if (!isText(v.state) || !states.includes(v.state)) return undefined;
@@ -360,7 +376,9 @@ export function readEntry(value: unknown): HistoryEntry | undefined {
     instanceId: v.instanceId,
     kind: v.kind as HistoryEntry["kind"],
     site,
-    pageUrl: site && isText(v.pageUrl) ? storableLink(v.pageUrl) : "",
+    // An entry of this form written under the earlier, wider link rule keeps only what
+    // the rule now allows.
+    pageUrl: isText(v.pageUrl) ? pageLink(site, v.pageUrl) : "",
     state: v.state as HistoryEntry["state"],
     postId: isPostId(v.postId) ? v.postId : undefined,
     similar: storableSimilar(v.similar),
@@ -397,14 +415,20 @@ export class HistoryStore {
     private readonly onError: (ex: unknown) => void = () => undefined,
   ) {}
 
-  /** Read the stored entries once; an import or search a restart interrupted is marked so. */
+  /**
+   * Read the stored entries once; an import or search a restart interrupted is marked so.
+   * When storage cannot be read, this rejects and the next use reads again: until then
+   * nothing is written, since a write would replace entries that could not be read.
+   */
   load(): Promise<void> {
     this.loading ??= (async () => {
       let stored: unknown;
       try {
         stored = (await this.storage.get(HISTORY_KEY))[HISTORY_KEY];
       } catch (ex) {
+        this.loading = undefined;
         this.onError(ex);
+        throw ex;
       }
       const entries = (Array.isArray(stored) ? stored.map(readEntry) : []).filter((x): x is HistoryEntry => !!x);
       for (const entry of entries) {

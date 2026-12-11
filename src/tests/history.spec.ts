@@ -15,7 +15,6 @@ import {
   recordFromEntry,
   sameEntry,
   siteOf,
-  storableLink,
   type HistoryEntry,
   type HistoryStorage,
 } from "~/history";
@@ -51,7 +50,7 @@ function entry(n: number, extra: Partial<HistoryEntry> = {}): HistoryEntry {
     instanceId: "instance",
     kind: "import",
     site: "danbooru",
-    pageUrl: `https://booru.example/posts/${n}`,
+    pageUrl: `https://danbooru.donmai.us/posts/${n}`,
     state: "uploaded",
     postId: n,
     startedAt: NOW - 1000,
@@ -74,39 +73,68 @@ describe("what crosses into storage (REQ-025)", () => {
     expect(siteOf("no brackets")).toBe("");
   });
 
-  it("rebuilds a page link from plain parts, keeping only the query a post page needs", () => {
-    expect(storableLink("https://u:p@booru.example:8443/index.php?page=post&s=view&id=5&api_key=k&x=1#c")).toBe(
-      "https://booru.example:8443/index.php?page=post&s=view&id=5",
-    );
-    expect(storableLink("https://booru.example/posts/1?q=tags&auth=abc")).toBe("https://booru.example/posts/1?q=tags");
-    expect(storableLink(`https://booru.example/posts/1?id=${"9".repeat(40)}`)).toBe("https://booru.example/posts/1");
-    expect(storableLink("https://booru.example/en/artworks/123/")).toBe("https://booru.example/en/artworks/123/");
-  });
-
-  it("keeps no link whose path does not fit the grammar", () => {
-    for (const bad of [
-      `https://cdn.example/${"A".repeat(33)}/image.png`,
-      "https://cdn.example/a%20b/c",
-      "https://cdn.example/1/2/3/4/5/6/7/8/9",
-      "https://cdn.example/a;sig=x/b",
-      "javascript:alert(1)",
-      "not a url",
-      "",
+  it("keeps a post page's link rebuilt from the site's host and the post's number alone", () => {
+    for (const [site, page, link] of [
+      [
+        "danbooru",
+        `https://danbooru.donmai.us/posts/123?q=blue_hair&token=${SECRET}#c`,
+        "https://danbooru.donmai.us/posts/123",
+      ],
+      ["danbooru", "http://safebooru.donmai.us/posts/5/", "https://safebooru.donmai.us/posts/5"],
+      ["moebooru", `https://yande.re/post/show/123/${SECRET}-tags`, "https://yande.re/post/show/123"],
+      ["moebooru", "https://konachan.net/post/show/9", "https://konachan.net/post/show/9"],
+      [
+        "gelbooru",
+        `https://gelbooru.com/index.php?page=post&s=view&id=5&tags=${SECRET}&api_key=${SECRET}`,
+        "https://gelbooru.com/index.php?page=post&s=view&id=5",
+      ],
+      ["e621", "https://e926.net/posts/77?q=x", "https://e926.net/posts/77"],
+      ["zerochan", `https://www.zerochan.net/4096?${SECRET}`, "https://www.zerochan.net/4096"],
+      ["pixiv", "https://www.pixiv.net/en/artworks/123?p=1", "https://www.pixiv.net/en/artworks/123"],
+      ["pixiv", "https://www.pixiv.net/artworks/123", "https://www.pixiv.net/artworks/123"],
+      [
+        "twitter",
+        `https://twitter.com/${SECRET.slice(0, 12)}/status/1234567890123456789/photo/1`,
+        "https://twitter.com/i/status/1234567890123456789",
+      ],
     ]) {
-      expect(storableLink(bad)).toBe("");
+      expect(pageLink(site, page)).toBe(link);
+      // What is kept reads back as itself, so a stored link survives being read again.
+      expect(pageLink(site, link)).toBe(link);
     }
   });
 
-  it("keeps a page link only for a site's page that is not a fetched address", () => {
-    const page = "https://booru.example/posts/1";
-    expect(pageLink({ pageUrl: page, contentUrl: "https://cdn.example/1.png" }, "danbooru")).toBe(page);
-    expect(pageLink({ pageUrl: page }, "")).toBe("");
-    expect(pageLink({ pageUrl: page, contentUrl: page }, "danbooru")).toBe("");
-    expect(pageLink({ pageUrl: page, chosenContentUrl: page }, "danbooru")).toBe("");
-    expect(pageLink({ pageUrl: page, fetchedUrls: [page] }, "danbooru")).toBe("");
-    expect(pageLink({ pageUrl: page }, "danbooru", { fetchedUrls: [page] })).toBe("");
-    // The address fetched is the reduced link itself, once its other parameters are gone.
-    expect(pageLink({ pageUrl: `${page}?sig=1`, contentUrl: page }, "danbooru")).toBe("");
+  it("keeps no link for another host, another path, a value that is not a post number, or another site", () => {
+    for (const [site, page] of [
+      ["danbooru", "https://booru.example/posts/1"],
+      ["danbooru", "https://danbooru.donmai.us.evil.example/posts/1"],
+      ["danbooru", "https://danbooru.donmai.us./posts/1"],
+      ["danbooru", "https://danbooru.donmai.us:8443/posts/1"],
+      ["danbooru", "https://u:p@danbooru.donmai.us/posts/1"],
+      ["danbooru", `https://danbooru.donmai.us/posts/${SECRET}`],
+      ["danbooru", `https://danbooru.donmai.us/posts/1/${SECRET}`],
+      ["danbooru", `https://danbooru.donmai.us/${SECRET}/posts/1`],
+      ["danbooru", "https://danbooru.donmai.us/posts/1234567890123"],
+      ["danbooru", "https://yande.re/post/show/1"],
+      ["moebooru", "https://danbooru.donmai.us/posts/1"],
+      ["moebooru", `https://yande.re/post/show/1/a/${SECRET}`],
+      ["gelbooru", "https://gelbooru.com/index.php?page=post&s=list&id=5"],
+      ["gelbooru", `https://gelbooru.com/index.php?page=post&s=view&id=${SECRET}`],
+      ["pixiv", `https://www.pixiv.net/${SECRET}/artworks/1`],
+      ["twitter", `https://x.com/${"a".repeat(16)}/status/1`],
+      ["zerochan", `https://www.zerochan.net/${SECRET}`],
+      ["philomena", "https://derpibooru.org/images/1"],
+      ["reddit", "https://www.reddit.com/r/x/comments/abc/"],
+      ["", "https://danbooru.donmai.us/posts/1"],
+      ["__proto__", "https://danbooru.donmai.us/posts/1"],
+      ["constructor", "https://danbooru.donmai.us/posts/1"],
+      ["danbooru", "javascript:alert(1)"],
+      ["danbooru", "not a url"],
+      ["danbooru", ""],
+    ]) {
+      expect(pageLink(site, page)).toBe("");
+    }
+    expect(pageLink("danbooru", undefined)).toBe("");
   });
 
   it("matches a post by a hash of its key", async () => {
@@ -187,7 +215,7 @@ describe("what crosses into storage (REQ-025)", () => {
       instanceId: "instance",
       kind: "import",
       title: `Post ${SECRET}`,
-      pageUrl: "https://booru.example/posts/1",
+      pageUrl: "https://danbooru.donmai.us/posts/1",
       state: "unknown",
       error: `No answer from ${SECRET}`,
       warnings: [SECRET],
@@ -215,10 +243,20 @@ describe("what crosses into storage (REQ-025)", () => {
     });
     expect(readEntry({ ...first, error: RESTARTED_MESSAGE })?.notes).toEqual(["restarted"]);
   });
+
+  it("keeps of an entry stored under the earlier link rule only the link the rule allows now", () => {
+    const earlier = { ...entry(1), pageUrl: `https://danbooru.donmai.us/posts/1?q=${SECRET}` };
+    expect(readEntry(earlier)?.pageUrl).toBe("https://danbooru.donmai.us/posts/1");
+    for (const pageUrl of [`https://booru.example/${SECRET}/posts/1`, `https://danbooru.donmai.us/${SECRET}`]) {
+      const read = readEntry({ ...entry(1), pageUrl });
+      expect(read?.pageUrl).toBe("");
+      expect(JSON.stringify(read)).not.toContain(SECRET);
+    }
+  });
 });
 
 describe("an entry from an operation record", () => {
-  const post = { name: "[danbooru] Post", pageUrl: "https://booru.example/posts/1?token=x" };
+  const post = { name: "[danbooru] Post", pageUrl: "https://danbooru.donmai.us/posts/1?token=x" };
   const make = (r: Partial<OperationRecord>, previous?: HistoryEntry) =>
     entryFromRecord(record(r), post, { id: ID }, previous, NOW);
 
@@ -248,7 +286,7 @@ describe("an entry from an operation record", () => {
       ...expected,
       v: HISTORY_VERSION,
       site: "danbooru",
-      pageUrl: "https://booru.example/posts/1",
+      pageUrl: "https://danbooru.donmai.us/posts/1",
     });
   });
 
@@ -484,14 +522,29 @@ describe("the stored history", () => {
     expect(last[HISTORY_KEY].map((e) => e.state)).toEqual(["uploaded"]);
   });
 
-  it("starts empty when storage cannot be read, and reports it", async () => {
+  it("writes nothing over a history it cannot read, and reads it again on next use (T-013-F002)", async () => {
     const errors: unknown[] = [];
+    const { storage, items, writes } = fakeStorage({ [HISTORY_KEY]: [readEntry(entry(1, { state: "uploading" }))] });
+    let broken = true;
     const store = new HistoryStore(
-      { ...fakeStorage().storage, get: async () => Promise.reject(new Error("broken")) },
+      { ...storage, get: (key) => (broken ? Promise.reject(new Error("broken")) : storage.get(key)) },
       () => NOW,
       (ex) => errors.push(ex),
     );
-    expect(await store.list()).toEqual([]);
-    expect(errors).toHaveLength(1);
+    await expect(store.list()).rejects.toThrow("broken");
+    await expect(store.put(entry(2))).rejects.toThrow("broken");
+    await expect(store.keepInstances([])).rejects.toThrow("broken");
+    await expect(store.clear()).rejects.toThrow("broken");
+    expect(writes).toEqual([]);
+    expect((items[HISTORY_KEY] as HistoryEntry[]).map((e) => e.id)).toEqual([entry(1).id]);
+    expect(errors.length).toBeGreaterThan(0);
+
+    broken = false;
+    await store.put(entry(2));
+    // The entry the restart interrupted is kept, marked so, next to the new one.
+    expect((items[HISTORY_KEY] as HistoryEntry[]).map((e) => [e.id, e.state])).toEqual([
+      [entry(1).id, "unknown"],
+      [entry(2).id, "uploaded"],
+    ]);
   });
 });

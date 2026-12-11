@@ -119,7 +119,7 @@ the fetch chain was incomplete. [DEC-009](DECISIONS.md#dec-009-amendment-2) and
 
 ## T-013 — Implement persistent history and safe retry
 
-**Status:** In Review (built 2026-12-11)
+**Status:** In Review (built 2026-12-11; corrected after review rounds 1 and 2)
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-012
@@ -299,6 +299,73 @@ its own. A chosen image's record, found through `scrapedKey`, no longer stands i
   list and on a media file address, and found none. The popup helper waits up to 30
   seconds for the post list, since the first full run once read it too early just after
   Firefox restarted; that scenario passed on its own and in the next full run.
+
+### Review round 2 corrections — 2026-12-11
+
+[Review round 2](reviews/T-013.md#round-2) resolved T-013-F003 and T-013-F006, kept two
+Critical findings open and left three others open as non-blocking. All five are
+corrected here.
+
+**[T-013-F001](reviews/T-013.md#t-013-f001) (Critical), opaque values from a named
+reader's page.** `storableLink` and its grammar are gone. `pageLink(site, pageUrl)` keeps
+a link only for a post page of a site in `POST_PAGES`, on one of its hosts exactly, and
+rebuilds it as `https://<host><post page path>` from the post number. `readEntry` applies
+the same rule to entries already written in the second format, so storage is rewritten
+at the next start.
+
+**[T-013-F004](reviews/T-013.md#t-013-f004) (Critical), a fetched address searched for.**
+The retry searches the page's link as the history keeps it, and adds the page and source
+less fetched addresses only when every fetched address is known. That holds once this
+retry staged the file in content mode and no redirect went unseen. When staging fails,
+what the browser saw is kept with the post and its record.
+
+**[T-013-F002](reviews/T-013.md#t-013-f002), the start's acknowledgment.**
+- `remember` returns the entry storage holds. For an import's start it writes even an
+  entry the history in memory already holds, and throws for an instance the options no
+  longer list. The import goes on only when storage acknowledged an `uploading` entry.
+- When storage cannot be read, `HistoryStore.load` rejects and reads again on next use;
+  until then nothing is written. `get_operations` and the retry still answer, without
+  stored records.
+
+**[T-013-F005](reviews/T-013.md#t-013-f005), instance IDs.** The options list is read only
+when every ID is one the history keeps (`isInstanceId`); otherwise nothing is removed.
+
+**[T-013-F007](reviews/T-013.md#t-013-f007), a malformed exact match.** An answer whose
+match is not a post ID counts as a content check that could not be made, so the source is
+looked for and the user is asked.
+
+**Tests.**
+- `src/tests/history.spec.ts`:
+  - each site's link rebuilt and read back as itself;
+  - no link for 25 other hosts, paths, values and sites, `__proto__` included;
+  - a stored link rewritten under the rule;
+  - nothing written over an unreadable history, which is read again later.
+- `src/tests/uploadPost.spec.ts` adds 11:
+  - a named reader's page reduced to the site's link at the actual storage write;
+  - a stored link rewritten at startup;
+  - no start for an instance no longer listed, nor for an entry the history would not
+    keep;
+  - the start written although memory held it;
+  - no start while the history cannot be read, and the earlier start kept and marked;
+  - operations and retries answering meanwhile;
+  - the retry's search in URL mode, after a failed staging and without a link;
+  - a malformed exact match;
+  - an instance list with an ID the history would not keep.
+- **Mutation check:** each correction was undone in turn, and each makes at least one test
+  fail:
+  - the host check (1) and the stored link kept as is (2);
+  - the source searched whatever the provenance (2);
+  - nothing kept from a failed staging (1);
+  - the start not written again (1), the instance check (1) and the start's state not
+    checked (1);
+  - an unreadable history read as empty (2);
+  - the lenient instance list (1);
+  - a malformed match taken (1);
+  - the read failures in operations and retries not caught (1 each).
+- **Results:** 276 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass;
+  web-ext lint 0 errors, 12 warnings, 1 notice, as at the baseline.
+- **Firefox harness** (against the development instance, 2026-12-11): 25 checks passed,
+  none failed, the stored-history and console checks included.
 
 
 <a id="t-014"></a>

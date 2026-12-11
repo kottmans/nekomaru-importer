@@ -28,7 +28,7 @@ export type RetryDecision =
       sourceFailed: boolean;
     };
 
-const isPostId = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) > 0;
+export const isPostId = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) > 0;
 
 export function retryDecision(content: ContentCheck, source: SourceCheck | undefined): RetryDecision {
   if (!("failed" in content) && isPostId(content.postId)) return { action: "link", postId: content.postId };
@@ -53,9 +53,10 @@ export function sourceQuery(url: string): string {
 
 /**
  * The addresses to look for by source, http(s) only, each once, at most three. `sendable`
- * must already be the page and the source less every address the content was fetched from
- * (`sourceToSend`): a search query reaches the instance and its logs, so it carries only
- * what may be sent as a source (T-008).
+ * must hold only what cannot be an address the content was fetched from: the page's link
+ * as the history keeps it, and the page and source less every fetched address when all of
+ * them are known (`sourceToSend`). A search query reaches the instance and its logs, with
+ * no staged file that lets the instance check it (T-008, T-013-F004).
  */
 export function sourcesToCheck(sendable: string): string[] {
   const result: string[] = [];
