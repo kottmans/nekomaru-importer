@@ -495,10 +495,13 @@ by page CORS rules.
   hashes. Upstream's workflow, which signed with upstream's add-on IDs and Mozilla
   credentials, and its GitVersion setup were removed.
 - Releases (`.github/workflows/release.yaml`, T-017) run only for an annotated release
-  tag on `main`: the same install, lint, tests, build and `web-ext lint`, with the ID and
-  declaration from repository variables, then `release:check` and unlisted signing with
-  the maintainer's credentials from repository secrets. The signed `.xpi` is the run's
-  artifact ([RELEASE](../RELEASE.md)).
+  tag on `main`, in two jobs. The first, with no secret, runs the same install, lint,
+  tests, build and `web-ext lint`, with the ID and declaration from repository variables,
+  then `release:check`, and keeps the build. The second, in the environment `release`,
+  installs the locked dependencies without running their scripts, checks the build
+  again and signs it on the unlisted channel with the maintainer's credentials, uploading
+  the commit's source for Mozilla's review. The signed `.xpi` is the run's artifact
+  ([RELEASE](../RELEASE.md)).
 
 <a id="arch-testing"></a>
 

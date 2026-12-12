@@ -123,3 +123,30 @@ declaration, provides the signing credentials and pushes the release tag
   instance, 26 of 26.
 - **For the maintainer, before the first release:** the add-on ID, and the data
   collection declaration, a privacy decision; RELEASE gives the options.
+
+### Pre-review corrections — 2026-12-11
+
+An independent pre-review, run before handing the task to its review, found:
+- **The tag check would refuse every release** (High): `actions/checkout` can leave an
+  annotated tag as a plain one, so the check failed closed. The tag is now fetched as
+  pushed before it is checked. nekomaru's release workflow had the same check (T-040).
+- **The credentials shared a job with the build** (Medium): code run while installing,
+  testing or building could have reached them. Signing is now a job of its own in the
+  environment `release`, where the maintainer can require approval; it installs the
+  locked dependencies without running their scripts, checks the downloaded build again,
+  and checks that the credentials are set, so they can live in the environment.
+- **No source went with the minified build** (Medium): Mozilla's reviewers need it. The
+  signing uploads the commit's source (`git archive`), and DEVELOPMENT says how to
+  rebuild a release from it.
+- **The check could pass in silence** (Low): run through a link, the script exited 0
+  without checking, and `--tag=…` or `--tag` without a value skipped the tag. It now
+  runs however its path is given, and refuses unknown arguments and a missing value
+  (exit 2); `--manifest` and `--package` name other files, for tests.
+- **Test gaps** (Low): a declaration exported in the tester's shell could leak into one
+  test; it is now set either way. 3 tests run the command: a release and another tag, the
+  usage errors, and a run through a link. The committed script fails all 3.
+- **RELEASE's advice for a timeout** (Low): a version that timed out waiting for Mozilla
+  stays on addons.mozilla.org; download it later instead of releasing the next version.
+- **Results:** 306 unit tests passed; eslint, prettier on the changed files and
+  `tsc --noEmit` pass; actionlint passes both workflows; the build with `build:check`
+  passes; `web-ext lint` 0 errors, 12 warnings, 1 notice; Firefox harness 26 of 26.

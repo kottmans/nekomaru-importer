@@ -48,6 +48,11 @@ A build without `SZ_GECKO_ID` has no add-on ID and version `0.0.0`. A release bu
 sets `SZ_GECKO_ID` and `SZ_DATA_COLLECTION`, and `pnpm release:check` checks it; only the
 release workflow signs ([RELEASE](RELEASE.md)). Never use upstream's IDs.
 
+To rebuild a signed release from its source, as Mozilla's reviewers do: Node.js 24 and
+pnpm 12, `pnpm install --frozen-lockfile`, then `pnpm build` with `SZ_GECKO_ID` and
+`SZ_DATA_COLLECTION` set to the release's values; `extension/` then holds the files that
+were signed.
+
 ## Loading the extension
 
 - **Temporary profile (recommended):** `pnpm start:firefox`. For an unattended check that

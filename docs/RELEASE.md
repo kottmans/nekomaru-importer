@@ -35,9 +35,11 @@ add-on that has declared its data collection must declare it in every later vers
    `browsingActivity,websiteContent,authenticationInfo`. Declaring `none` is accepted by
    the check too, but says that nothing personal leaves the browser.
 3. **Create the signing credentials** in your addons.mozilla.org account (Developer Hub,
-   Manage API Keys), and set them as the repository secrets `AMO_API_KEY` (the JWT
-   issuer) and `AMO_API_SECRET` (the JWT secret). They never go into the repository, a
-   file or a shell history.
+   Manage API Keys), and set them as the secrets `AMO_API_KEY` (the JWT issuer) and
+   `AMO_API_SECRET` (the JWT secret) of the repository's environment `release`
+   (Settings, Environments; the first release creates it if it is missing). Add yourself
+   there as a required reviewer, so that nothing is signed until you approve the run.
+   They never go into the repository, a file or a shell history.
 
 <a id="each"></a>
 
@@ -56,13 +58,21 @@ add-on that has declared its data collection must declare it in every later vers
    git push origin v1.0.0
    ```
 
-4. **Sign.** The workflow stops before building if a setting or secret is missing. It
-   lints, tests and builds with the ID and the declaration, checks with
-   `pnpm release:check` that the build is this release (its version is `package.json`'s
-   and the tag's, its ID and declaration are present and valid, and it needs Firefox 140,
-   142 on Android), runs `web-ext lint`, and signs. The signed `.xpi` is the run's
-   artifact, kept 90 days. Mozilla signs a version once: if signing fails after
-   Mozilla accepted the upload, release the next patch version instead.
+4. **Sign.** The workflow has two jobs, so that no code run while building can reach the
+   credentials. The first stops if a setting is missing; then it lints, tests and builds
+   with the ID and the declaration, checks with `release:check` that the build is this
+   release (its version is `package.json`'s and the tag's, its ID and declaration are
+   present and valid, and it needs Firefox 140, 142 on Android), and runs `web-ext lint`.
+   The second, in the environment `release`, waits for your approval if you set one,
+   stops if a credential is missing, installs the locked dependencies without running
+   their scripts, checks the built release again, and signs it, uploading the commit's
+   source with it: the build is minified, and Mozilla's reviewers rebuild from source
+   ([DEVELOPMENT](DEVELOPMENT.md) gives the steps). The signed `.xpi` is the run's
+   artifact, kept 90 days.
+   - Mozilla signs a version once. If the run timed out waiting for Mozilla's approval,
+     the version stays on addons.mozilla.org and is signed there later: download it from
+     the Developer Hub instead of running again. If Mozilla rejected it, release the next
+     patch version.
 5. **Install and check** the signed `.xpi` in release Firefox, beside upstream
    SzuruChrome (about:addons, Install Add-on From File): Firefox shows the declared data
    for your consent, and the rest of the release gate in TESTING §6 passes.
@@ -75,4 +85,5 @@ add-on that has declared its data collection must declare it in every later vers
 
 - The workflow has been checked with actionlint, its settings check run locally, and a
   release build checked and installed as a temporary add-on in Firefox 161; signing
-  itself first runs with the first release tag (T-017).
+  itself, and the fetch of the annotated tag, first run with the first release tag
+  (T-017).

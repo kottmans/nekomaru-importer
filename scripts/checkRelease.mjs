@@ -3,7 +3,9 @@
 // minimum Firefox versions that show that declaration for consent, and the version of
 // package.json, equal to the release tag's when one is given:
 //   node scripts/checkRelease.mjs [--tag vMAJOR.MINOR.PATCH]
-import { readFileSync } from "node:fs";
+// --manifest and --package name other files than the build's and the repository's.
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 // The types Mozilla accepts as required (addons-linter's schema); technicalAndInteraction
 // may only be optional, and "none" stands alone.
@@ -63,12 +65,41 @@ export function releaseProblems(manifest, packageVersion, tag) {
   return problems;
 }
 
-if (import.meta.url == `file://${process.argv[1]}`) {
-  const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-  const tagIndex = process.argv.indexOf("--tag");
-  const tag = tagIndex > 0 ? process.argv[tagIndex + 1] : undefined;
-  const problems = releaseProblems(read("../extension/manifest.json"), read("../package.json").version, tag);
+/** The command's options, or a usage error. */
+export function parseArguments(args) {
+  const known = { "--tag": "tag", "--manifest": "manifest", "--package": "package" };
+  const options = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const name = known[args[i]];
+    const value = args[i + 1];
+    if (!name) return { error: `unknown argument ${JSON.stringify(args[i])}` };
+    if (value === undefined || value.startsWith("--")) return { error: `${args[i]} needs a value` };
+    options[name] = value;
+  }
+  return { options };
+}
+
+/** Run the check as a command: 0 for a release, 1 otherwise, 2 for a usage error. */
+export function main(args) {
+  const { options, error } = parseArguments(args);
+  if (error) {
+    console.error(`release check: ${error}`);
+    return 2;
+  }
+  const here = fileURLToPath(new URL(".", import.meta.url));
+  const read = (path) => JSON.parse(readFileSync(path, "utf8"));
+  const problems = releaseProblems(
+    read(options.manifest ?? `${here}../extension/manifest.json`),
+    read(options.package ?? `${here}../package.json`).version,
+    options.tag,
+  );
   for (const problem of problems) console.error(`release check: ${problem}`);
-  if (problems.length) process.exit(1);
+  if (problems.length) return 1;
   console.log("The build is a release: it carries its ID, data declaration and version.");
+  return 0;
+}
+
+// Run as a command, however the script's path was given (a link included).
+if (process.argv[1] && realpathSync(process.argv[1]) == realpathSync(fileURLToPath(import.meta.url))) {
+  process.exitCode = main(process.argv.slice(2));
 }
