@@ -15,12 +15,7 @@
 
 ## In progress
 
-- [T-015](TASKS.md#t-015), built on 2026-12-11 and corrected after review rounds 1 to 4,
-  committed locally, not pushed: a refused HEAD request keeps the address asked for, a
-  chosen image's key can no longer equal a scraped one, and an outcome stored under its
-  earlier key comes back as one to check, also next to a later search, and a search
-  after a restart, or one that starts while the history cannot be read, keeps the stored
-  outcome of its own image. It waits for round 5 together with nekomaru's T-034.
+Nothing. T-015 and T-016 are approved and committed locally, not pushed.
 
 ## Completed
 
@@ -79,6 +74,12 @@
   retry ([ARCHITECTURE §3b](ARCHITECTURE.md#arch-history-design),
   [DEC-009](DECISIONS.md#dec-009) and its two amendments). Approved in round 3
   ([record](reviews/T-012.md)). Pushed with the maintainer's approval (`81c82de`).
+- [T-015](COMPLETED_TASKS.md#t-015) — a refused HEAD request keeps the address asked
+  for, a chosen image's key can no longer equal a scraped one, and an outcome stored
+  under its earlier key comes back as one to check, also next to a later search; a
+  search keeps the stored outcome of its own image, after a restart and while the
+  history cannot be read. Approved in round 5 ([record](reviews/T-015.md)). Committed
+  locally, not pushed.
 - [T-016](COMPLETED_TASKS.md#t-016) — no scraped, content or fetched address in the
   console or the upload notification; the content script is built without any console
   call. Approved in round 2. Committed locally, not pushed.
@@ -90,7 +91,7 @@
 
 ## Next
 
-1. Review round 5 of [T-015](TASKS.md#t-015).
+1. Push T-015 and T-016, with the maintainer's approval.
 2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
