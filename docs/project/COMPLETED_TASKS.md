@@ -1781,3 +1781,23 @@ import.
 - **Results:** 295 unit tests passed. eslint, prettier, `tsc --noEmit` and the build pass,
   `build:check` included; web-ext lint 0 errors, 12 warnings, 1 notice, as at the
   baseline. Firefox harness against the development instance: 26 checks passed.
+
+### Correction — 2026-12-11 (a test that failed in CI)
+
+CI failed on `4538b42`, a commit that changed only documentation: the test "keeps an
+image's earlier uncertain import next to a search under its new key" read its search's
+outcome after a restart, and found none. A search's history entry is written after the
+search answers, and the test restarted the background page without waiting for it, so a
+slow runner could restart first. The test "keeps a stored import outcome when a search
+runs after a restart" restarted the same way after an import.
+
+- Both tests now wait for the stored entry before the restart, as the file's other tests
+  do. The extension's behavior is unchanged: an outcome a restart cuts off is shown as
+  unknown, which offers Check and retry.
+- With every history write slowed by 30 ms, the first test fails without the wait, with
+  CI's error, and passes with it. Under that delay one test still fails when the whole
+  file runs: a write from a page an earlier test restarted can land after the next
+  test has set up its storage. It does not fail at normal speed; making each restart
+  wait for the old page's writes would change what several tests check, so it is
+  recorded, not changed.
+- Results: 295 unit tests passed in 50 runs. eslint, prettier and `tsc --noEmit` pass.

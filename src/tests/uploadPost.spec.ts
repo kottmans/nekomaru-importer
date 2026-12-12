@@ -1848,7 +1848,10 @@ describe("history in extension storage (T-013)", () => {
     // A live search under the new key.
     await send("find_similar", new FindSimilarCommandData(post, site));
     expect(await lookup()).toMatchObject({ similar: { state: "done" }, upload: { state: "unknown" } });
-    // The same search, stored, after a restart.
+    // The same search, stored, after a restart. Its entry is written after the search
+    // answers, so the restart waits for it.
+    const id = await entryId(site.id, post.key);
+    await vi.waitFor(() => expect(entries().find((e) => e.id == id && e.similar)).toBeDefined());
     await restart();
     expect(await lookup()).toMatchObject({ similar: { state: "done" }, upload: { state: "unknown" } });
     // An import under the new key replaces the earlier outcome.
@@ -1871,6 +1874,8 @@ describe("history in extension storage (T-013)", () => {
         instance.createPost.mockRejectedValueOnce({ name: "TimeoutError", title: "", description: "No answer." });
       }
       await upload(post);
+      // The outcome is stored after the import answers: the restart waits for it.
+      await entryOf(post, expected.state);
       await restart();
 
       await send("find_similar", new FindSimilarCommandData(post, site));
