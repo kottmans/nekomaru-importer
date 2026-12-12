@@ -32,6 +32,7 @@ Current navigation, maintained by the Planner.
 | [DEC-007](#dec-007) | Operation state in the background page, with deadlines | Accepted | — |
 | [DEC-008](#dec-008) | Phase 4 scope: persistent history, safe retry, choosing the image | Accepted | — |
 | [DEC-009](#dec-009) | History in `storage.local`, reduced to safe fields; retry checks content, then source | Accepted | [2026-12-11](#dec-009-amendment-1), [2026-12-11](#dec-009-amendment-2) |
+| [DEC-010](#dec-010) | Releases: semantic versions from `package.json`, signed unlisted by a tag's workflow | Accepted | — |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -472,3 +473,47 @@ source search ([T-013-F004](reviews/T-013.md#t-013-f004)).
   have no link.
 - A Twitter/X link names no account.
 - In URL mode a retry's source search can find a post only by its page's link.
+
+<a id="dec-010"></a>
+
+## DEC-010 — Releases: semantic versions from `package.json`, signed unlisted by a tag's workflow
+
+**Status:** Accepted · **Date:** 2026-12-11 · **Source:** Planner, under the maintainer's
+delegation of pending decisions (defining T-017, the maintainer having asked for the
+Phase 5 preparation to be done overnight). The add-on ID and the data collection
+declaration below stay the maintainer's.
+
+### Context
+
+DEC-005 left the version scheme to the signed release. REQ-030 to REQ-033 require
+unlisted signing, an add-on ID of the fork's own, and versioned, automatically built
+releases with notes. Since 3 November 2025 Mozilla also requires every new add-on to
+declare in its manifest what personal data it collects or transmits
+(`browser_specific_settings.gecko.data_collection_permissions`), or it refuses to sign
+it; Firefox shows that declaration for consent from version 140 (142 on Android).
+
+### Decision
+
+- **Version:** semantic versions, `MAJOR.MINOR.PATCH`, as dot-separated integers, which
+  Firefox requires. `package.json`'s `version` is the only source; builds before a
+  release keep `0.0.0`. The first signed release is `1.0.0`. A release is the annotated
+  tag `vMAJOR.MINOR.PATCH` on `main`, equal to `package.json`'s version.
+- **Signing:** Mozilla's unlisted channel, by `.github/workflows/release.yaml` for a
+  release tag only, with the maintainer's addons.mozilla.org API key and secret as
+  repository secrets, never in the repository. The signed `.xpi` is kept as the run's
+  artifact; the maintainer attaches it to the GitHub release.
+- **Release settings:** the add-on ID (`SZ_GECKO_ID`) and the data collection
+  declaration (`SZ_DATA_COLLECTION`) are repository variables. A build with an ID
+  declares the data collection and requires Firefox 140, or 142 on Android, so that
+  Firefox asks for consent. `scripts/checkRelease.mjs` refuses to sign without either
+  setting, with a version that is not the tag's, or with an unknown data type.
+- **The maintainer's decisions, before the first signing:** the add-on ID, which is
+  permanent once used (REQ-031), and the data collection declaration, which is a privacy
+  decision and, once made, must stay in every later version.
+
+### Rationale
+
+A version kept in `package.json` needs no tool to compute it. Signing in the tag's
+workflow keeps the credentials outside the repository and every release built the same
+way. Reading the ID and the declaration from repository settings lets everything else be
+built and checked before the maintainer decides them.

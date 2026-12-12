@@ -91,7 +91,9 @@ Nothing.
 
 ## Next
 
-1. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
+1. [T-017](TASKS.md#t-017), defined 2026-12-11: the signed release prepared, up to the
+   maintainer's add-on ID, data collection declaration and credentials.
+2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
 

@@ -44,3 +44,37 @@ T-016 is complete: [its record](COMPLETED_TASKS.md#t-016).
 <a id="t-008"></a>
 
 T-008, carried into this phase, is complete: [its record](COMPLETED_TASKS.md#t-008).
+
+---
+
+## Phase 5 — Signed release
+
+<a id="t-017"></a>
+
+## T-017 — Prepare the signed release
+
+**Status:** Ready (defined 2026-12-11)
+**Owner:** Implementer; the maintainer chooses the add-on ID and the data collection
+declaration, provides the signing credentials and pushes the release tag
+**Phase:** 5
+**Depends on:** none
+**Relevant context:** REQ-030 to REQ-034; [DEC-010](DECISIONS.md#dec-010)
+**Risk:** Medium — the add-on ID and the data declaration are permanent once signed
+
+### Scope
+
+- The manifest of a release build carries the add-on ID, the data collection declaration
+  and Firefox 140 (142 on Android) as the minimum, from the repository's settings.
+- `scripts/checkRelease.mjs`, which refuses a release build that lacks either setting,
+  declares an unknown data type, or whose version is `0.0.0` or not the tag's.
+- `.github/workflows/release.yaml`: for a release tag, lint, test, build, check and sign
+  unlisted with the maintainer's credentials, keeping the signed `.xpi` as an artifact.
+- `docs/RELEASE.md` and `CHANGELOG.md` (from upstream v0.14.1 to 1.0.0).
+
+### Acceptance criteria
+
+- A release build with an ID and a declaration passes the check and web-ext lint; one
+  without either, with an unknown type, or with a version that is not the tag's, fails;
+  tests show it.
+- The workflow passes actionlint; nothing is signed until the maintainer sets the
+  credentials and pushes a release tag.
