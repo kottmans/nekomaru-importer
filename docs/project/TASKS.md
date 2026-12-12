@@ -53,7 +53,7 @@ T-008, carried into this phase, is complete: [its record](COMPLETED_TASKS.md#t-0
 
 ## T-017 — Prepare the signed release
 
-**Status:** Ready (defined 2026-12-11)
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer; the maintainer chooses the add-on ID and the data collection
 declaration, provides the signing credentials and pushes the release tag
 **Phase:** 5
@@ -78,3 +78,48 @@ declaration, provides the signing credentials and pushes the release tag
   tests show it.
 - The workflow passes actionlint; nothing is signed until the maintainer sets the
   credentials and pushes a release tag.
+
+### Implementation record — 2026-12-11
+
+- **Release manifest** (`src/manifest.ts`): with `SZ_GECKO_ID`, the manifest also
+  declares `SZ_DATA_COLLECTION`'s comma-separated types as
+  `gecko.data_collection_permissions.required`, and requires Firefox 140 and 142 on
+  Android, which show that declaration for consent (it was 113). A build without an ID is
+  unchanged.
+- **`scripts/checkRelease.mjs`** (`pnpm release:check [--tag vX.Y.Z]`): refuses a version
+  that is not `MAJOR.MINOR.PATCH`, is `0.0.0`, differs from `package.json`'s or from the
+  tag's; a missing ID or one that is not a UUID; a missing declaration, a type
+  addons-linter's schema does not accept as required (`technicalAndInteraction` is only
+  optional), or `none` beside another type; and minimums below 140 and 142. A type
+  declaration file lets the tests import it.
+- **`package.json`:** `release:check`, and `sign:firefox` on the unlisted channel into
+  `signed/`, which `.gitignore` excludes.
+- **`.github/workflows/release.yaml`:** for an annotated `vMAJOR.MINOR.PATCH` tag on
+  `main` only; stops before building, naming each one, when the variables `SZ_GECKO_ID`
+  or `SZ_DATA_COLLECTION` or the secrets `AMO_API_KEY` or `AMO_API_SECRET` are missing;
+  then installs from the lockfile, lints, tests, builds with the variables, runs
+  `release:check` with the tag and `web-ext lint`, signs, and keeps the signed `.xpi` for
+  90 days. Read-only repository access; the CI workflow's comment points to it.
+- **`docs/RELEASE.md`** (once: the ID, the declaration, the credentials; each release:
+  version, tag, signing, install, record), **`CHANGELOG.md`** (1.0.0, from upstream
+  v0.14.1), TESTING §6's release gate made concrete; ARCHITECTURE §6, DEVELOPMENT and
+  AGENTS updated.
+- **Tests** (`src/tests/release.spec.ts`, 8): a release manifest carries the ID, the
+  declaration and both minimums, and passes the check with its tag; `none` alone passes;
+  a development build, a build without a declaration, an unknown type, an optional-only
+  type, `none` beside another, a version `0.0.0`, `1.2`, not `package.json`'s or not the
+  tag's, an ID that is not a UUID and minimums of 113 are each refused; the eleven types.
+- **A release build,** with a test ID, the declaration `browsingActivity,websiteContent,
+  authenticationInfo` and `package.json` at 1.0.0 for the run: `release:check --tag
+  v1.0.0` passed and `--tag v1.0.1` was refused; `web-ext lint` gave 0 errors, the
+  baseline's 12 warnings and no notice (the development build's
+  `MISSING_DATA_COLLECTION_PERMISSIONS` notice is gone); `web-ext run` installed it in
+  headless Firefox 161 as a temporary add-on under its ID. The workflow passes actionlint
+  1.7.12, and its settings check, run locally, named all four missing settings and passed
+  with them set. Signing itself first runs with the first release tag.
+- **Results:** 303 unit tests passed; eslint, prettier on the changed files and
+  `tsc --noEmit` pass; the build with `build:check` passes; `web-ext lint` 0 errors, 12
+  warnings, 1 notice, as at the baseline; Firefox harness against the development
+  instance, 26 of 26.
+- **For the maintainer, before the first release:** the add-on ID, and the data
+  collection declaration, a privacy decision; RELEASE gives the options.

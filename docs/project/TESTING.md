@@ -77,9 +77,17 @@ instead of checking them by hand, and record its output.
 
 ## 6. Release gate
 
-Defined in Phase 5 with `docs/RELEASE.md`. At minimum: clean install, lint, tests, build
-and `web-ext lint` on the release commit; the manual checks in §5; the signed build
-installed in release Firefox beside upstream SzuruChrome; the maintainer's approval.
+Before a release is signed ([RELEASE](../RELEASE.md)), on the release commit:
+- the required checks in §1, with a clean install from the lockfile;
+- `pnpm e2e:firefox` against the development instance, and the cases of §5 it does not
+  run, by hand;
+- the maintainer's approval to release.
+
+The release workflow then repeats the install, lint, tests, build and `web-ext lint` with
+the release's settings, and `pnpm release:check` refuses a build that is not that release.
+After signing: the signed `.xpi` installs in release Firefox beside upstream
+SzuruChrome, Firefox shows the declared data for consent, and an import and a Find
+Similar against the maintainer's instance succeed.
 
 <a id="review-policy"></a>
 

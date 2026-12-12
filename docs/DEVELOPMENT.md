@@ -44,8 +44,9 @@ filesystem.
 | `pnpm start:firefox` | `web-ext run`: opens Firefox with a temporary profile and the built extension |
 | `pnpm pretty` | prettier `--write` over the repository; documentation is excluded by `.prettierignore` |
 
-A build without `SZ_GECKO_ID` has no add-on ID and version `0.0.0`. Signing and the
-fork's own add-on ID are Phase 5 work; never use upstream's IDs.
+A build without `SZ_GECKO_ID` has no add-on ID and version `0.0.0`. A release build
+sets `SZ_GECKO_ID` and `SZ_DATA_COLLECTION`, and `pnpm release:check` checks it; only the
+release workflow signs ([RELEASE](RELEASE.md)). Never use upstream's IDs.
 
 ## Loading the extension
 

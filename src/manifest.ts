@@ -41,15 +41,25 @@ export async function getManifest() {
   };
 
   if (process.env.SZ_GECKO_ID) {
-    manifest.browser_specific_settings = {
-      gecko: {
-        id: `{${process.env.SZ_GECKO_ID}}`,
-        strict_min_version: "113.0",
-      },
-      gecko_android: {
-        strict_min_version: "113.0",
-      },
+    // A release build (DEC-010): the add-on ID, and the personal data the add-on
+    // transmits, which Mozilla requires a new add-on to declare and Firefox asks the
+    // user to accept from version 140 (142 on Android). scripts/checkRelease.mjs
+    // refuses to sign without a declaration.
+    const required = (process.env.SZ_DATA_COLLECTION ?? "")
+      .split(",")
+      .map((type) => type.trim())
+      .filter((type) => type);
+    const gecko: Record<string, unknown> = {
+      id: `{${process.env.SZ_GECKO_ID}}`,
+      strict_min_version: "140.0",
     };
+    if (required.length) gecko.data_collection_permissions = { required };
+    manifest.browser_specific_settings = {
+      gecko,
+      gecko_android: {
+        strict_min_version: "142.0",
+      },
+    } as Manifest.WebExtensionManifest["browser_specific_settings"];
   }
 
   if (isDev) {

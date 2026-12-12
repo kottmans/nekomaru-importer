@@ -478,9 +478,14 @@ by page CORS rules.
   script (`vite.config.content.ts`) into `extension/dist/`.
 - `scripts/prepare.ts` writes `extension/manifest.json` from `src/manifest.ts`. The add-on
   ID comes from the `SZ_GECKO_ID` environment variable; without it the manifest has no
-  `browser_specific_settings`. The version comes from `VITE_SZ_VERSION` when set, falling
-  back to `package.json` (`0.0.0`); nothing sets it until the versioning scheme is chosen
-  in Phase 5 ([DEC-005](DECISIONS.md#dec-005)).
+  `browser_specific_settings`. With it, a release build also declares the data the
+  add-on transmits (`SZ_DATA_COLLECTION`, comma-separated, in
+  `gecko.data_collection_permissions.required`) and requires Firefox 140, 142 on
+  Android, the versions that ask for consent to that declaration. The version is
+  `package.json`'s ([DEC-010](DECISIONS.md#dec-010)); `VITE_SZ_VERSION` overrides it.
+- `scripts/checkRelease.mjs` (`pnpm release:check`) refuses to sign a build that is not
+  a release: no ID, no or an invalid declaration, a minimum below 140 or 142, or a
+  version that is `0.0.0`, not `package.json`'s or not the tag's.
 - `web-ext` builds, runs and signs the extension (`package.json` scripts).
 - Continuous integration (`.github/workflows/ci.yaml`, T-004) runs on GitHub-hosted
   Ubuntu runners for pushes to `main`, pull requests and manual dispatch: install from the
@@ -489,6 +494,11 @@ by page CORS rules.
   no secrets, sets no add-on ID, signs nothing and pins third-party actions to commit
   hashes. Upstream's workflow, which signed with upstream's add-on IDs and Mozilla
   credentials, and its GitVersion setup were removed.
+- Releases (`.github/workflows/release.yaml`, T-017) run only for an annotated release
+  tag on `main`: the same install, lint, tests, build and `web-ext lint`, with the ID and
+  declaration from repository variables, then `release:check` and unlisted signing with
+  the maintainer's credentials from repository secrets. The signed `.xpi` is the run's
+  artifact ([RELEASE](../RELEASE.md)).
 
 <a id="arch-testing"></a>
 

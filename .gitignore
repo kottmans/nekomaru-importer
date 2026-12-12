@@ -22,3 +22,6 @@ handoffs/
 
 # Nekomaru Importer: personal tool configuration
 .claude/settings.local.json
+
+# Nekomaru Importer: signed packages from sign:firefox (T-017)
+signed/

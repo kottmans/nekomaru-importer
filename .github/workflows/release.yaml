@@ -1,0 +1,104 @@
+# Nekomaru Importer releases (DEC-010, T-017).
+# Runs only for a release tag, vMAJOR.MINOR.PATCH, annotated, on a commit of main whose
+# package.json holds the same version. It needs the repository variables SZ_GECKO_ID (the
+# add-on ID) and SZ_DATA_COLLECTION (the data collection declaration), and the maintainer's
+# addons.mozilla.org credentials as the secrets AMO_API_KEY and AMO_API_SECRET; without
+# them it stops before building. It lints, tests and builds the release, checks that the
+# build is that release, and signs it on Mozilla's unlisted channel. The signed .xpi is
+# kept as the run's artifact. Actions are pinned to full commit hashes, as in ci.yaml.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Test, build and sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the tag
+        run: |
+          if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" != tag ]; then
+            echo "::error::$GITHUB_REF_NAME is not an annotated tag"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"; exit 1
+          fi
+
+      - name: Check the release settings
+        env:
+          SZ_GECKO_ID: ${{ vars.SZ_GECKO_ID }}
+          SZ_DATA_COLLECTION: ${{ vars.SZ_DATA_COLLECTION }}
+          HAS_KEY: ${{ secrets.AMO_API_KEY != '' }}
+          HAS_SECRET: ${{ secrets.AMO_API_SECRET != '' }}
+        run: |
+          missing=0
+          [ -n "$SZ_GECKO_ID" ] || { echo "::error::Set the repository variable SZ_GECKO_ID"; missing=1; }
+          [ -n "$SZ_DATA_COLLECTION" ] || { echo "::error::Set the repository variable SZ_DATA_COLLECTION"; missing=1; }
+          [ "$HAS_KEY" = true ] || { echo "::error::Set the repository secret AMO_API_KEY"; missing=1; }
+          [ "$HAS_SECRET" = true ] || { echo "::error::Set the repository secret AMO_API_SECRET"; missing=1; }
+          exit "$missing"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+        env:
+          CI: "true"
+
+      - name: Build the release
+        run: pnpm build
+        env:
+          SZ_GECKO_ID: ${{ vars.SZ_GECKO_ID }}
+          SZ_DATA_COLLECTION: ${{ vars.SZ_DATA_COLLECTION }}
+
+      - name: Check that the build is this release
+        run: pnpm release:check --tag "$GITHUB_REF_NAME"
+
+      - name: Check the extension with web-ext
+        run: pnpm extlint
+
+      - name: Sign on Mozilla's unlisted channel
+        run: pnpm sign:firefox
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+
+      - name: Keep the signed package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nekomaru-importer-${{ github.ref_name }}-signed
+          path: signed/*.xpi
+          retention-days: 90
+          if-no-files-found: error

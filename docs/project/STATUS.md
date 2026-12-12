@@ -15,7 +15,8 @@
 
 ## In progress
 
-Nothing.
+- [T-017](TASKS.md#t-017), the signed release's preparation, built 2026-12-11, committed
+  locally, not pushed; waits for review with nekomaru's T-040 to T-042.
 
 ## Completed
 
@@ -91,8 +92,9 @@ Nothing.
 
 ## Next
 
-1. [T-017](TASKS.md#t-017), defined 2026-12-11: the signed release prepared, up to the
-   maintainer's add-on ID, data collection declaration and credentials.
+1. Review round 1 of [T-017](TASKS.md#t-017), built 2026-12-11: the signed release
+   prepared, up to the maintainer's add-on ID, data collection declaration and
+   credentials ([RELEASE](../RELEASE.md)).
 2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
