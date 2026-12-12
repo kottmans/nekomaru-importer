@@ -147,6 +147,11 @@ An independent pre-review, run before handing the task to its review, found:
   usage errors, and a run through a link. The committed script fails all 3.
 - **RELEASE's advice for a timeout** (Low): a version that timed out waiting for Mozilla
   stays on addons.mozilla.org; download it later instead of releasing the next version.
+- **A moved tag** (Low, found by the second reading of nekomaru's T-040): nothing
+  checked that the tag still named the commit being built, so a tag moved while the run
+  waited would have been checked and its old commit built. The tag step now compares the
+  two; in a scratch repository it refused a tag moved after the run started and accepted
+  one left in place. RELEASE says not to move a pushed tag.
 - **Results:** 306 unit tests passed; eslint, prettier on the changed files and
   `tsc --noEmit` pass; actionlint passes both workflows; the build with `build:check`
   passes; `web-ext lint` 0 errors, 12 warnings, 1 notice; Firefox harness 26 of 26.

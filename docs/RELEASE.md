@@ -51,7 +51,8 @@ add-on that has declared its data collection must declare it in every later vers
 2. **Version.** Set `version` in `package.json` (semantic, `MAJOR.MINOR.PATCH`), date the
    release's section in `CHANGELOG.md`, and commit and push both.
 3. **Tag**, as the maintainer, on that commit; it must be annotated, or the workflow
-   refuses it.
+   refuses it, and it must not be moved once pushed: the workflow refuses a tag that no
+   longer names the commit it started for.
 
    ```sh
    git tag -a v1.0.0 -m "Nekomaru Importer 1.0.0" <commit>
