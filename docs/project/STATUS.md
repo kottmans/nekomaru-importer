@@ -15,18 +15,18 @@
 
 ## In progress
 
-- [T-017](TASKS.md#t-017), the signed release's preparation, built 2026-12-11, committed
-  locally, not pushed. Review round 1 (2026-12-12) requested changes; corrected the same
-  day: the credentials live only in the environment `release`, the workflow checks the
-  repository's protections first and the tag again at signing, and `release:check`
-  compares the build with the approved ID and declaration. Review round 2 (2026-12-13)
-  left three findings, corrected the same day: a ruleset anyone may bypass is refused,
-  with the maintainer's administrator check before tagging as the evidence; the whole
-  declaration is compared, optional types refused; the version must be a string. Waits
-  for round 3, the final pass, with nekomaru's T-040 and T-041.
+- [T-018](TASKS.md#t-018): the administrator's check before tagging, strict and blocking;
+  built 2026-12-13, waits for review.
 
 ## Completed
 
+- [T-017](COMPLETED_TASKS.md#t-017) — the signed release prepared, up to the maintainer's
+  add-on ID, data collection declaration, credentials and repository settings
+  ([RELEASE](../RELEASE.md)): credentials only in the environment `release`, the
+  repository's protections and the tag checked before signing, and the build compared
+  whole with the approved ID and declaration; approved in round 3, the final pass
+  ([record](reviews/T-017.md)), with one Medium accepted and followed up by T-018.
+  Committed locally, not pushed.
 - [T-001](COMPLETED_TASKS.md#t-001) — documentation convention adopted and fork baseline
   recorded; independent review approved on round 2 ([record](reviews/T-001.md)).
 - [T-002](COMPLETED_TASKS.md#t-002) — baseline recorded: lint, build and `web-ext lint`
@@ -99,9 +99,8 @@
 
 ## Next
 
-1. Review round 3, the final pass, of [T-017](TASKS.md#t-017): the signed release prepared, up to the
-   maintainer's add-on ID, data collection declaration, credentials and repository
-   settings ([RELEASE](../RELEASE.md#first)); then the maintainer's approval to push.
+1. Review of [T-018](TASKS.md#t-018), the administrator's check before tagging, with
+   nekomaru's T-041; then the maintainer's approval to push.
 2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
