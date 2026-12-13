@@ -15,11 +15,14 @@
 
 ## In progress
 
-- [T-018](TASKS.md#t-018): the administrator's check before tagging, strict and blocking;
-  built 2026-12-13, waits for review.
+Nothing; the next steps follow.
 
 ## Completed
 
+- [T-018](COMPLETED_TASKS.md#t-018) — the administrator's check before tagging names the
+  protecting ruleset by ID and requires an empty bypass list, and the tag is made only
+  after it passes; approved in round 2 ([record](reviews/T-018.md)). Committed locally,
+  not pushed.
 - [T-017](COMPLETED_TASKS.md#t-017) — the signed release prepared, up to the maintainer's
   add-on ID, data collection declaration, credentials and repository settings
   ([RELEASE](../RELEASE.md)): credentials only in the environment `release`, the
@@ -99,8 +102,7 @@
 
 ## Next
 
-1. Review of [T-018](TASKS.md#t-018), the administrator's check before tagging, with
-   nekomaru's T-041; then the maintainer's approval to push.
+1. The maintainer's approval to push, with nekomaru's Phase 5 preparation.
 2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
