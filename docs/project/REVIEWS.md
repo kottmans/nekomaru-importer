@@ -24,4 +24,4 @@ the reviewed revisions, findings, checks and subsequent rounds.
 | T-014 | User-selected import image | [T-014 review](reviews/T-014.md) · [Round 2](reviews/T-014.md#round-2) |
 | T-015 | Requested image address and disjoint operation keys | [T-015 review](reviews/T-015.md) · [Round 2](reviews/T-015.md#round-2) · [Round 3](reviews/T-015.md#round-3) · [Round 4](reviews/T-015.md#round-4) · [Round 5](reviews/T-015.md#round-5) |
 | T-016 | Address privacy in diagnostics and notifications | [T-016 review](reviews/T-016.md) · [Round 2](reviews/T-016.md#round-2) |
-| T-017 | Signed importer release preparation | [T-017 review](reviews/T-017.md) |
+| T-017 | Signed importer release preparation | [T-017 review](reviews/T-017.md) · [Round 2](reviews/T-017.md#round-2) |
