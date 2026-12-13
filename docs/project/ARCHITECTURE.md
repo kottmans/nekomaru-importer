@@ -2,7 +2,7 @@
 
 **Purpose:** The current approved technical design and its boundaries.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** A component, message flow, storage use, permission or build mechanism
 changes.
 
@@ -485,9 +485,10 @@ by page CORS rules.
   `package.json`'s ([DEC-010](DECISIONS.md#dec-010)); `VITE_SZ_VERSION` overrides it.
 - `scripts/checkRelease.mjs` (`pnpm release:check`) refuses to sign a build that is not
   the approved release: an ID or a declaration other than the approved ones, given to it
-  separately from the build; a declaration that leaves out a type for what a release
-  transmits; a minimum below 140 or 142; or a version that is `0.0.0`, outside Mozilla's
-  rules, not `package.json`'s or not the tag's.
+  separately from the build, the declaration compared whole (optional types refused); a
+  declaration that leaves out a type for what a release transmits; a minimum below 140
+  or 142; or a version that is not a string, is `0.0.0`, is outside Mozilla's rules, or
+  is not `package.json`'s or the tag's.
 - `web-ext` builds, runs and signs the extension (`package.json` scripts).
 - Continuous integration (`.github/workflows/ci.yaml`, T-004) runs on GitHub-hosted
   Ubuntu runners for pushes to `main`, pull requests and manual dispatch: install from the
@@ -499,7 +500,9 @@ by page CORS rules.
 - Releases (`.github/workflows/release.yaml`, T-017) run only for an annotated release
   tag on `main`, in three jobs. The first checks the repository's protections: the
   credentials are not repository secrets, the environment `release` needs a reviewer and
-  admits only `v*` tags, and a ruleset forbids moving or deleting release tags. The
+  admits only `v*` tags, and a ruleset without bypass forbids moving or deleting release
+  tags (its bypass list, hidden from the workflow, is the maintainer's check before
+  tagging). The
   second, with no secret, runs the same install, lint, tests, build and `web-ext lint`,
   with the ID and declaration from repository variables, then `release:check`, and keeps
   the build. The third, in the environment `release`, installs the locked dependencies

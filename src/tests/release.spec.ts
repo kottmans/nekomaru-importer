@@ -11,6 +11,11 @@ const FLOWS = "browsingActivity,websiteContent,authenticationInfo";
 /** The settings the maintainer approved, as the workflow passes them to the check. */
 const APPROVED = { id: ID, data: FLOWS };
 
+/** The data collection declaration of a release manifest, which the typings do not name. */
+const permissionsOf = (manifest: unknown) =>
+  (manifest as { browser_specific_settings: { gecko: { data_collection_permissions: Record<string, unknown> } } })
+    .browser_specific_settings.gecko.data_collection_permissions;
+
 /** A release build's manifest, as the settings DEC-010 names give it. */
 async function releaseManifest(declaration = FLOWS, version = "1.2.3", id = ID) {
   vi.stubEnv("SZ_GECKO_ID", id);
@@ -58,14 +63,49 @@ describe("release builds (T-017)", () => {
   it("refuses a build whose ID or declaration is not the approved one", async () => {
     const other = "11111111-2222-4333-8444-555555555555";
     expect(releaseProblems(await releaseManifest(FLOWS, "1.2.3", other), "1.2.3", undefined, APPROVED)).toEqual([
-      `the manifest's add-on ID {${other}} is not the approved {${ID}}`,
+      `the manifest's add-on ID "{${other}}" is not the approved {${ID}}`,
     ]);
     const fewer = releaseProblems(await releaseManifest("websiteContent"), "1.2.3", undefined, APPROVED);
-    expect(fewer).toEqual([`the manifest declares websiteContent, not the approved ${FLOWS}`]);
+    expect(fewer).toEqual([`the manifest declares ["websiteContent"], not the approved ${FLOWS}`]);
     const more = releaseProblems(await releaseManifest(`${FLOWS},bookmarksInfo`), "1.2.3", undefined, APPROVED);
     expect(more.join()).toContain("not the approved");
     const twice = releaseProblems(await releaseManifest(`${FLOWS},websiteContent`), "1.2.3", undefined, APPROVED);
-    expect(twice).toEqual(["websiteContent is declared twice"]);
+    expect(twice).toEqual(['"websiteContent" is declared twice']);
+  });
+
+  it("refuses optional types and anything else beside the approved required types", async () => {
+    const manifest = await releaseManifest();
+    const permissions = permissionsOf(manifest);
+    expect(releaseProblems(manifest, "1.2.3", undefined, APPROVED)).toEqual([]);
+    permissions.optional = ["technicalAndInteraction"];
+    expect(releaseProblems(manifest, "1.2.3", undefined, APPROVED)).toEqual([
+      "the manifest's declaration also has optional, which was not approved",
+    ]);
+    delete permissions.optional;
+    permissions.has_previous_consent = true;
+    expect(releaseProblems(manifest, "1.2.3", undefined, APPROVED).join()).toContain(
+      "also has has_previous_consent, which was not approved",
+    );
+  });
+
+  it("refuses a version or a declared type that is not a string, compared strictly", async () => {
+    const manifest = await releaseManifest();
+    for (const version of [["1.2.3"], 123, null]) {
+      expect(releaseProblems({ ...manifest, version }, "1.2.3", "v1.2.3", APPROVED).join()).toContain(
+        "not a release's MAJOR.MINOR.PATCH",
+      );
+    }
+    expect(releaseProblems(manifest, ["1.2.3"] as unknown as string, undefined, APPROVED).join()).toContain(
+      "is not package.json's",
+    );
+    expect(releaseProblems(manifest, ["1.2.3"] as unknown as string, "v1.2.3", APPROVED).join()).toContain(
+      'package.json\'s version ["1.2.3"] is not a string',
+    );
+    const permissions = permissionsOf(manifest);
+    permissions.required = [["browsingActivity"], "websiteContent", "authenticationInfo"];
+    const problems = releaseProblems(manifest, "1.2.3", undefined, APPROVED).join("\n");
+    expect(problems).toContain('["browsingActivity"] is not a data type');
+    expect(problems).toContain("not the approved");
   });
 
   it("refuses approved settings that are missing, not a UUID, or leave out a data flow", async () => {
@@ -116,7 +156,7 @@ describe("release builds (T-017)", () => {
       releaseProblems(await releaseManifest(FLOWS, version), packageVersion, tag, APPROVED).join();
     expect(await check("0.0.0")).toContain("not a release's");
     expect(await check("1.2")).toContain("not a release's");
-    expect(await check("1.2.3", "1.2.4")).toContain("not package.json's 1.2.4");
+    expect(await check("1.2.3", "1.2.4")).toContain('not package.json\'s "1.2.4"');
     expect(await check("1.2.3", "1.2.3", "v1.2.4")).toContain("the tag v1.2.4 is not v1.2.3");
   });
 

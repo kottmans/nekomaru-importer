@@ -2,7 +2,7 @@
 
 **Current phase:** Phase 4 — Operation history and import improvements (DEC-008): exit criteria met and pushed on 2026-12-11 (`81c82de`, CI passing); Phase 2 complete; Phase 5 follows
 **Overall state:** Phase 2 complete in the repository: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox, and the combined review approved every task with no open blocking finding (T-006-F002 verified); pushed up to `51dfe58` on 2026-12-10, CI passing
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Last verified against repository:** 2026-12-11 (`origin/main` at `4538b42`; CI failed on a test that restarted before its history was written, fixed locally in `8612a41`, not pushed)
 **Owner:** Planner; task owners update their own entries
 
@@ -19,8 +19,11 @@
   locally, not pushed. Review round 1 (2026-12-12) requested changes; corrected the same
   day: the credentials live only in the environment `release`, the workflow checks the
   repository's protections first and the tag again at signing, and `release:check`
-  compares the build with the approved ID and declaration. Waits for round 2 with
-  nekomaru's T-040 and T-041.
+  compares the build with the approved ID and declaration. Review round 2 (2026-12-13)
+  left three findings, corrected the same day: a ruleset anyone may bypass is refused,
+  with the maintainer's administrator check before tagging as the evidence; the whole
+  declaration is compared, optional types refused; the version must be a string. Waits
+  for round 3, the final pass, with nekomaru's T-040 and T-041.
 
 ## Completed
 
@@ -96,7 +99,7 @@
 
 ## Next
 
-1. Review round 2 of [T-017](TASKS.md#t-017): the signed release prepared, up to the
+1. Review round 3, the final pass, of [T-017](TASKS.md#t-017): the signed release prepared, up to the
    maintainer's add-on ID, data collection declaration, credentials and repository
    settings ([RELEASE](../RELEASE.md#first)); then the maintainer's approval to push.
 2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.

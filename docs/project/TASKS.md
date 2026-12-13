@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -53,7 +53,7 @@ T-008, carried into this phase, is complete: [its record](COMPLETED_TASKS.md#t-0
 
 ## T-017 — Prepare the signed release
 
-**Status:** In Review (built 2026-12-11; review round 1 corrected 2026-12-12)
+**Status:** In Review (built 2026-12-11; review rounds 1 and 2 corrected 2026-12-12 and 13)
 **Owner:** Implementer; the maintainer chooses the add-on ID and the data collection
 declaration, provides the signing credentials and pushes the release tag
 **Phase:** 5
@@ -212,3 +212,37 @@ An independent pre-review, run before handing the task to its review, found:
   extension's code is unchanged.
 - **Not verified:** GitHub's real answers for this repository's environment and
   rulesets, and signing itself; the first release tag runs them.
+
+### Review round 2 corrections — 2026-12-13
+
+[Round 2](reviews/T-017.md#round-2) resolved T-017-F001 and left three findings open;
+each is corrected.
+- **[T-017-F002](reviews/T-017.md#t-017-f002), a bypassable ruleset was accepted.** The
+  settings job now also refuses a ruleset whose bypass list it can see that is not empty,
+  and one its own token may bypass (`current_user_can_bypass` other than `never`). It
+  says in its log when the list is hidden from it. The evidence that the list is empty
+  is the maintainer's check with their own administrator credentials before tagging:
+  RELEASE's step 3 gives the command, which prints `bypass list 0`, or `not shown`
+  without administrator access (no evidence). RELEASE step 6 checks, before the GitHub
+  release, that the tag still names the signed commit. The signing job's tag recheck
+  stays.
+- **[T-017-F003](reviews/T-017.md#t-017-f003), optional types passed.**
+  `release:check` now compares the whole declaration: any key beside `required`
+  (`optional` included) is refused as not approved, since none is. Declared types must be
+  strings and are compared strictly.
+- **[T-017-F004](reviews/T-017.md#t-017-f004), a non-string version passed.** The
+  version must be a string; it is compared with `package.json`'s strictly, and a
+  `package.json` version that is not a string is refused.
+- **Tests:** 2 new in `src/tests/release.spec.ts` (17). One covers an optional type and
+  another key beside the required types. The other covers a version as an array, a
+  number and null, a `package.json` version that is not a string, and a declared type
+  that is an array.
+- **Checks:** 312 unit tests pass. eslint, prettier and `tsc --noEmit` pass, and
+  actionlint passes both workflows. A release build with a test ID passed
+  `release:check` (exit 0). Codex's two scratch cases, the same manifest with
+  `optional: ["technicalAndInteraction"]` and the version as `["1.0.0"]`, were refused
+  (exit 1). `web-ext lint` gave 0 errors and 12 warnings. The settings step, on
+  fixtures, accepted a hidden or empty bypass list and refused an always-bypass actor and
+  a token that may bypass.
+- **Not verified:** this repository's real ruleset answer, which needs administrator
+  credentials; signing.

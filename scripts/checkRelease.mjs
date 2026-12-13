@@ -37,7 +37,7 @@ export const RELEASE_DATA_FLOWS = {
 const RELEASE_VERSION = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-const major = (version) => parseInt(String(version ?? "").split(".")[0], 10) || 0;
+const major = (version) => (typeof version === "string" ? parseInt(version.split(".")[0], 10) || 0 : 0);
 const types = (list) =>
   String(list ?? "")
     .split(",")
@@ -74,30 +74,40 @@ function approvedProblems(expected) {
  */
 export function releaseProblems(manifest, packageVersion, tag, expected) {
   const { id, data, problems } = approvedProblems(expected);
+  // Strings only, compared strictly: a value of another type is not a release's.
   const version = manifest?.version;
-  if (!RELEASE_VERSION.test(version ?? "") || version == "0.0.0") {
+  if (typeof version !== "string" || !RELEASE_VERSION.test(version) || version === "0.0.0") {
     problems.push(
       `the version is ${JSON.stringify(version)}, not a release's MAJOR.MINOR.PATCH ` +
-        "(numbers of at most nine digits, without leading zeros)",
+        "(a string of numbers of at most nine digits, without leading zeros)",
     );
-  } else if (version != packageVersion) {
-    problems.push(`the manifest's version ${version} is not package.json's ${packageVersion}`);
+  } else if (version !== packageVersion) {
+    problems.push(`the manifest's version ${version} is not package.json's ${JSON.stringify(packageVersion)}`);
   }
-  if (tag !== undefined && tag != `v${packageVersion}`) {
+  if (typeof packageVersion !== "string") {
+    problems.push(`package.json's version ${JSON.stringify(packageVersion)} is not a string`);
+  } else if (tag !== undefined && tag !== `v${packageVersion}`) {
     problems.push(`the tag ${tag} is not v${packageVersion}, package.json's version`);
   }
   const gecko = manifest?.browser_specific_settings?.gecko;
   if (!gecko?.id) {
     problems.push("the manifest has no add-on ID: set SZ_GECKO_ID");
   } else if (UUID.test(id) && gecko.id !== `{${id}}`) {
-    problems.push(`the manifest's add-on ID ${gecko.id} is not the approved {${id}}`);
+    problems.push(`the manifest's add-on ID ${JSON.stringify(gecko.id)} is not the approved {${id}}`);
   }
-  const required = gecko?.data_collection_permissions?.required;
+  // The whole declaration is what Firefox shows for consent: the approved required types,
+  // and nothing else, optional types included, unless approved (none are).
+  const permissions = gecko?.data_collection_permissions;
+  const required = permissions?.required;
   if (!Array.isArray(required) || !required.length) {
     problems.push("the manifest declares no data collection: set SZ_DATA_COLLECTION");
   } else {
+    const others = Object.keys(permissions).filter((key) => key !== "required");
+    if (others.length) {
+      problems.push(`the manifest's declaration also has ${others.join(", ")}, which was not approved`);
+    }
     for (const type of new Set([...required, ...data])) {
-      if (type != "none" && !DATA_TYPES.includes(type)) {
+      if (type !== "none" && !DATA_TYPES.includes(type)) {
         problems.push(`${JSON.stringify(type)} is not a data type Mozilla accepts as required`);
       }
     }
@@ -105,11 +115,12 @@ export function releaseProblems(manifest, packageVersion, tag, expected) {
       problems.push('"none" cannot be declared with another data type');
     }
     for (const type of new Set([...repeated(required), ...repeated(data)])) {
-      problems.push(`${type} is declared twice`);
+      problems.push(`${JSON.stringify(type)} is declared twice`);
     }
-    const declared = [...new Set(required)].sort().join(",");
-    if (data.length && declared != [...new Set(data)].sort().join(",")) {
-      problems.push(`the manifest declares ${required.join(",")}, not the approved ${data.join(",")}`);
+    const declared = [...new Set(required.map((type) => JSON.stringify(type)))].sort().join(",");
+    const approved = [...new Set(data.map((type) => JSON.stringify(type)))].sort().join(",");
+    if (data.length && declared !== approved) {
+      problems.push(`the manifest declares ${JSON.stringify(required)}, not the approved ${data.join(",")}`);
     }
   }
   if (major(gecko?.strict_min_version) < 140) {

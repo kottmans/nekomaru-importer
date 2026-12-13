@@ -2,7 +2,7 @@
 
 **Purpose:** How a signed release of the extension is prepared, signed and recorded.
 **Owner:** Planner
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** The version scheme, the signing workflow or Mozilla's requirements change.
 
 Releases are signed on Mozilla's unlisted channel by `.github/workflows/release.yaml`,
@@ -66,20 +66,33 @@ release tags.
    release's section in `CHANGELOG.md`, and commit and push both.
 3. **Tag**, as the maintainer, on that commit; it must be annotated, or the workflow
    refuses it. The ruleset keeps it from being moved or deleted once pushed, and the
-   workflow refuses a tag that no longer names the commit it started for.
+   workflow refuses a tag that no longer names the commit it started for. First check,
+   with your own credentials as the repository's administrator, that the ruleset lets
+   no one bypass it: GitHub shows a ruleset's bypass list only to administrators, so the
+   workflow cannot see it, and this check is the evidence it relies on.
 
    ```sh
+   gh api repos/kottmans/nekomaru-importer/rulesets --jq '.[] | select(.target == "tag") | .id' \
+     | while read -r id; do
+         gh api "repos/kottmans/nekomaru-importer/rulesets/$id" --jq \
+           '"\(.name): \(.enforcement), bypass list \(if has("bypass_actors") then (.bypass_actors | length | tostring) else "not shown" end)"'
+       done
    git tag -a v1.0.0 -m "Nekomaru Importer 1.0.0" <commit>
    git push origin v1.0.0
    ```
+
+   Check: before tagging, the first command prints `Release tags: active, bypass list
+   0`. `not shown` means the credentials are not an administrator's, and is no
+   evidence.
 
 4. **Sign.** The workflow has three jobs. The first checks the protections above. The
    second, with no secret, so that no code run while building can reach the
    credentials, stops if a setting is missing, then lints, tests and builds with the ID
    and the declaration. It checks with `release:check` that the build is the approved
-   release: its ID and declaration exactly the two variables, a declaration naming the
-   three types above, Firefox 140 (142 on Android), and a version that is
-   `package.json`'s and the tag's, within Mozilla's rules. It then runs `web-ext lint`.
+   release: its ID and its whole declaration exactly the two variables (no optional
+   types, which none are approved), a declaration naming the three types above, Firefox
+   140 (142 on Android), and a version string that is `package.json`'s and the tag's,
+   within Mozilla's rules. It then runs `web-ext lint`.
    The third, in the environment `release`, waits for your approval. It then stops if a
    credential is missing, installs the locked dependencies without running their
    scripts, and checks the built release again against the variables. Just before
@@ -94,8 +107,10 @@ release tags.
 5. **Install and check** the signed `.xpi` in release Firefox, beside upstream
    SzuruChrome (about:addons, Install Add-on From File): Firefox shows the declared data
    for your consent, and the rest of the release gate in TESTING §6 passes.
-6. **Record.** Create the GitHub release for the tag with the `CHANGELOG.md` section and
-   the signed `.xpi`, and note the release in STATUS.
+6. **Record.** Check that the tag still names the signed commit
+   (`git ls-remote origin 'refs/tags/v1.0.0^{}'`, against the run's commit), then create
+   the GitHub release for the tag with the `CHANGELOG.md` section and the signed `.xpi`,
+   and note the release in STATUS.
 
 <a id="limits"></a>
 

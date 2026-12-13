@@ -2,7 +2,7 @@
 
 **Purpose:** Durable product and technical decisions, with their reasons.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** A qualifying decision is accepted, amended, rejected or superseded.
 
 Entries are dated records. Amend one with a new dated subsection; do not rewrite it. Look
@@ -543,3 +543,11 @@ secrets", and adds:
   from the code.
 - **Version:** each of the three numbers follows Mozilla's rules as well: no leading
   zero, at most nine digits.
+
+**Added 2026-12-13** (T-017 round 2): the release-tag ruleset has no bypass list. GitHub
+shows that list only to administrators, so the evidence is the maintainer's check with
+their own credentials before each tag (RELEASE). The workflow refuses a bypass list it can
+see that is not empty, and a ruleset its own token may bypass. `release:check` compares
+the whole data collection declaration: a manifest with optional types, or any other key
+beside the required types, is refused, since none is approved. The version must be a
+string, compared strictly.
