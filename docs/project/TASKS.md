@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -53,7 +53,7 @@ T-008, carried into this phase, is complete: [its record](COMPLETED_TASKS.md#t-0
 
 ## T-017 — Prepare the signed release
 
-**Status:** In Review (built 2026-12-11)
+**Status:** In Review (built 2026-12-11; review round 1 corrected 2026-12-12)
 **Owner:** Implementer; the maintainer chooses the add-on ID and the data collection
 declaration, provides the signing credentials and pushes the release tag
 **Phase:** 5
@@ -155,3 +155,60 @@ An independent pre-review, run before handing the task to its review, found:
 - **Results:** 306 unit tests passed; eslint, prettier on the changed files and
   `tsc --noEmit` pass; actionlint passes both workflows; the build with `build:check`
   passes; `web-ext lint` 0 errors, 12 warnings, 1 notice; Firefox harness 26 of 26.
+
+### Review round 1 corrections — 2026-12-12
+
+[Round 1](reviews/T-017.md#round-1) requested changes; all four findings are corrected
+([DEC-010's amendment](DECISIONS.md#dec-010-amendment-1)).
+- **[T-017-F001](reviews/T-017.md#t-017-f001), the signing boundary depended on where
+  the credentials were stored.** The workflow header, DEC-010 and RELEASE now agree:
+  the credentials are secrets of the environment `release` only. A new first job,
+  `settings`, runs in no environment, so it sees only repository secrets, and refuses
+  to go on if either credential is one. It also reads the environment and the
+  repository's rulesets through GitHub's API. It requires a required reviewer, only the
+  tag rule `v*` as the environment's deployment policy, and an active tag ruleset
+  covering `v*` that restricts updates and deletions. The signing job needs it.
+  RELEASE's first-release steps say how to create each.
+- **[T-017-F002](reviews/T-017.md#t-017-f002), signing could outlive the tag check.**
+  The build job records the tag object it checked. Just before signing, after any wait
+  for approval, the signing job fetches the tag again and requires the same object,
+  naming the commit being signed. The ruleset keeps the tag from moving at all.
+- **[T-017-F003](reviews/T-017.md#t-017-f003), the check validated shape, not the
+  approved settings.** `release:check` now requires `--expect-id` and `--expect-data`;
+  the workflow passes the repository variables, separately from the build. It refuses
+  a manifest whose ID or declaration differs from them, a declaration naming a type
+  twice, and approved settings that are missing or whose ID is not a UUID. It also
+  refuses a declaration that leaves out a type for what a release transmits, read from
+  the code: the page's address (`browsingActivity`), the media and tags
+  (`websiteContent`) and the instance token (`authenticationInfo`). So `none` is
+  refused.
+- **[T-017-F004](reviews/T-017.md#t-017-f004), versions outside Mozilla's format.** Each
+  of the three numbers must now be `0` or start with a non-zero digit, and have at most
+  nine digits.
+- **Tests:** `src/tests/release.spec.ts` grows from 11 tests to 15. They cover:
+  - the approved settings in any order and an approved ID in braces;
+  - `none` refused;
+  - another ID, fewer or more types, and a type declared twice, each refused;
+  - approved settings missing, not a UUID, or leaving out a flow;
+  - versions `01.2.3`, `1.02.3`, `1.2.03`, `1.2.1234567890`, `1.2.3.4` and `1.2.3-beta`
+    refused, and `0.0.1`, `1.0.0`, `10.20.30` and `1.2.123456789` accepted;
+  - the command run without the approved values, with one given twice, or with another
+    ID.
+- **The workflow's steps,** taken from the file and run locally:
+  - The `settings` job accepted a protected setup. It refused a missing environment, no
+    reviewer or an empty reviewer list, any branch or protected branches as the
+    deployment policy, `main` beside `v*`, a branch pattern `v*`, a tag pattern `*`, no
+    policy, no ruleset, and a ruleset without the deletion rule. It refused either
+    credential as a repository secret. GitHub's API was a stand-in answering with
+    examples of its documented responses.
+  - In scratch repositories, the signing job's tag check accepted the tag the build
+    recorded. It refused a tag moved to another commit, re-made on the same commit,
+    re-made plain, or deleted, and a missing record from the build.
+- **Results:** 310 unit tests pass. eslint, prettier and `tsc --noEmit` pass, and
+  actionlint passes both workflows. A release build with a test ID passed `release:check`
+  against those values (exit 0). The check refused another approved ID and an approved
+  `none` (exit 1), and a run without approved values (exit 2). `web-ext lint` gave 0
+  errors and the baseline's 12 warnings. The Firefox harness was not run again: the
+  extension's code is unchanged.
+- **Not verified:** GitHub's real answers for this repository's environment and
+  rulesets, and signing itself; the first release tag runs them.

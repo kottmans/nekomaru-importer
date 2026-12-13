@@ -1,17 +1,20 @@
 # Nekomaru Importer releases (DEC-010, T-017).
 # Runs only for a release tag, vMAJOR.MINOR.PATCH, annotated, on a commit of main whose
 # package.json holds the same version. It needs the repository variables SZ_GECKO_ID (the
-# add-on ID) and SZ_DATA_COLLECTION (the data collection declaration), and the maintainer's
-# addons.mozilla.org credentials as the secrets AMO_API_KEY and AMO_API_SECRET, in the
-# repository or in the environment "release"; without the variables it stops before
-# building, and without the secrets before signing.
+# approved add-on ID) and SZ_DATA_COLLECTION (the approved data collection declaration),
+# and the maintainer's addons.mozilla.org credentials as the secrets AMO_API_KEY and
+# AMO_API_SECRET of the environment "release" only, never of the repository.
 #
-# Two jobs, so that no code run while building can reach the credentials: "build" lints,
-# tests and builds the release with no secret; "sign", in the environment "release",
-# installs the locked dependencies without running their scripts, checks the built
-# release again and signs it on Mozilla's unlisted channel, with the commit's source for
-# Mozilla's review. The signed .xpi is kept as the run's artifact. Actions are pinned to
-# full commit hashes, as in ci.yaml.
+# Three jobs. "settings" checks, before anything else, that the credentials are not
+# repository secrets, that the environment "release" needs a reviewer's approval and
+# admits only v* tags, and that a ruleset forbids moving or deleting release tags.
+# "build" lints, tests and builds the release with no secret, so that no code run while
+# building can reach the credentials. "sign", in the environment "release", installs the
+# locked dependencies without running their scripts, checks the built release again
+# against the approved settings, checks that the tag still names the commit, and signs it
+# on Mozilla's unlisted channel, with the commit's source for Mozilla's review. The signed
+# .xpi is kept as the run's artifact. Actions are pinned to full commit hashes, as in
+# ci.yaml.
 name: Release
 
 on:
@@ -25,12 +28,62 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  settings:
+    name: Check the repository's release protections
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check that the signing credentials are not repository secrets
+        env:
+          KEY_OUTSIDE: ${{ secrets.AMO_API_KEY != '' }}
+          SECRET_OUTSIDE: ${{ secrets.AMO_API_SECRET != '' }}
+        run: |
+          # This job runs in no environment: it sees only repository and organization
+          # secrets, which any workflow of the repository could read.
+          if [ "$KEY_OUTSIDE" = true ] || [ "$SECRET_OUTSIDE" = true ]; then
+            echo "::error::AMO_API_KEY or AMO_API_SECRET is a repository secret: keep them only in the environment release (docs/RELEASE.md)"; exit 1
+          fi
+
+      - name: Check the environment's protection and the release tags' ruleset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$* (docs/RELEASE.md)"; exit 1; }
+          environment=$(gh api "repos/$GITHUB_REPOSITORY/environments/release") \
+            || fail "the environment release does not exist"
+          reviewers=$(jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length' <<< "$environment")
+          [ "$reviewers" -gt 0 ] || fail "the environment release requires no reviewer"
+          [ "$(jq -r '.deployment_branch_policy.custom_branch_policies // false' <<< "$environment")" = true ] \
+            || fail "the environment release must admit only selected tags"
+          policies=$(gh api "repos/$GITHUB_REPOSITORY/environments/release/deployment-branch-policies" \
+            --paginate --jq '.branch_policies[] | "\(.type // "branch"):\(.name)"' | sort -u | paste -sd ' ')
+          [ "$policies" = "tag:v*" ] || fail "the environment release must admit only the tags v*; it admits: ${policies:-nothing}"
+          # An active tag ruleset must cover every release tag (refs/tags/v*, or all tags,
+          # with no exclusion) and restrict both updating and deleting it.
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/rulesets?targets=tag&includes_parents=true" \
+            --paginate --jq '.[] | select(.target == "tag" and .enforcement == "active") | .id')
+          names=
+          for id in $ids; do
+            names+=$(gh api "repos/$GITHUB_REPOSITORY/rulesets/$id" --jq '
+              select((.conditions.ref_name.include // []) | any(. == "~ALL" or . == "refs/tags/v*"))
+              | select((.conditions.ref_name.exclude // []) | length == 0)
+              | select((.rules // []) | map(.type) | any(. == "update") and any(. == "deletion"))
+              | "\(.name); "')
+          done
+          [ -n "$names" ] || fail "No active ruleset forbids moving and deleting release tags"
+          echo "The environment release needs $reviewers reviewer(s) and admits $policies; release tags are protected by: $names"
+
   build:
     name: Check, test and build the release
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      tag-object: ${{ steps.tag.outputs.object }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,6 +92,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check the tag
+        id: tag
         run: |
           # The checkout can leave an annotated tag as a plain one: fetch it as pushed.
           git fetch --force --no-tags origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
@@ -51,6 +105,8 @@ jobs:
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$GITHUB_REF_NAME is not on main"; exit 1
           fi
+          # The signing job checks that the tag is still this object.
+          echo "object=$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
 
       - name: Check the release settings
         env:
@@ -90,8 +146,13 @@ jobs:
           SZ_GECKO_ID: ${{ vars.SZ_GECKO_ID }}
           SZ_DATA_COLLECTION: ${{ vars.SZ_DATA_COLLECTION }}
 
-      - name: Check that the build is this release
-        run: node scripts/checkRelease.mjs --tag "$GITHUB_REF_NAME"
+      - name: Check that the build is the approved release
+        env:
+          SZ_GECKO_ID: ${{ vars.SZ_GECKO_ID }}
+          SZ_DATA_COLLECTION: ${{ vars.SZ_DATA_COLLECTION }}
+        run: |
+          node scripts/checkRelease.mjs --tag "$GITHUB_REF_NAME" \
+            --expect-id "$SZ_GECKO_ID" --expect-data "$SZ_DATA_COLLECTION"
 
       - name: Check the extension with web-ext
         run: pnpm extlint
@@ -106,7 +167,7 @@ jobs:
 
   sign:
     name: Sign on Mozilla's unlisted channel
-    needs: build
+    needs: [settings, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release
@@ -147,11 +208,29 @@ jobs:
           name: nekomaru-importer-${{ github.ref_name }}-build
           path: extension/
 
-      - name: Check that the build is this release
-        run: node scripts/checkRelease.mjs --tag "$GITHUB_REF_NAME"
+      - name: Check that the build is the approved release
+        env:
+          SZ_GECKO_ID: ${{ vars.SZ_GECKO_ID }}
+          SZ_DATA_COLLECTION: ${{ vars.SZ_DATA_COLLECTION }}
+        run: |
+          node scripts/checkRelease.mjs --tag "$GITHUB_REF_NAME" \
+            --expect-id "$SZ_GECKO_ID" --expect-data "$SZ_DATA_COLLECTION"
 
       - name: Package the commit's source for Mozilla's review
         run: git archive --format=zip -o "$RUNNER_TEMP/source.zip" "$GITHUB_SHA"
+
+      - name: Check that the tag still names this commit
+        env:
+          TAG_OBJECT: ${{ needs.build.outputs.tag-object }}
+        run: |
+          # Just before signing, after any wait for approval: the tag as pushed now must be
+          # the annotated tag the build checked, naming the commit being signed.
+          git fetch --force --no-tags origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME" \
+            || { echo "::error::$GITHUB_REF_NAME has been deleted"; exit 1; }
+          if [ -z "$TAG_OBJECT" ] || [ "$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" != "$TAG_OBJECT" ] \
+            || [ "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")" != "$GITHUB_SHA" ]; then
+            echo "::error::$GITHUB_REF_NAME has moved since the build checked it"; exit 1
+          fi
 
       - name: Sign
         run: pnpm sign:firefox --upload-source-code "$RUNNER_TEMP/source.zip"

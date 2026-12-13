@@ -2,7 +2,7 @@
 
 **Purpose:** Durable product and technical decisions, with their reasons.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Update when:** A qualifying decision is accepted, amended, rejected or superseded.
 
 Entries are dated records. Amend one with a new dated subsection; do not rewrite it. Look
@@ -32,7 +32,7 @@ Current navigation, maintained by the Planner.
 | [DEC-007](#dec-007) | Operation state in the background page, with deadlines | Accepted | — |
 | [DEC-008](#dec-008) | Phase 4 scope: persistent history, safe retry, choosing the image | Accepted | — |
 | [DEC-009](#dec-009) | History in `storage.local`, reduced to safe fields; retry checks content, then source | Accepted | [2026-12-11](#dec-009-amendment-1), [2026-12-11](#dec-009-amendment-2) |
-| [DEC-010](#dec-010) | Releases: semantic versions from `package.json`, signed unlisted by a tag's workflow | Accepted | — |
+| [DEC-010](#dec-010) | Releases: semantic versions from `package.json`, signed unlisted by a tag's workflow | Accepted | [2026-12-12](#dec-010-amendment-1) |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -517,3 +517,29 @@ A version kept in `package.json` needs no tool to compute it. Signing in the tag
 workflow keeps the credentials outside the repository and every release built the same
 way. Reading the ID and the declaration from repository settings lets everything else be
 built and checked before the maintainer decides them.
+
+<a id="dec-010-amendment-1"></a>
+
+### Amendment — 2026-12-12: where the credentials live, and what is checked before signing
+
+From T-017's first review (T-017-F001 to F004). It replaces the decision's "as repository
+secrets", and adds:
+- **Credentials:** the addons.mozilla.org API key and secret are secrets of the
+  environment `release` only. A repository secret could be read by any workflow of the
+  repository, outside the environment's approval. The release workflow refuses to run
+  when either is a repository secret.
+- **Protections the workflow requires:** the environment `release` needs a reviewer's
+  approval and admits only the tags `v*`. An active tag ruleset forbids moving and
+  deleting release tags. A first job checks all three, and that the credentials are not
+  repository secrets, before anything is built.
+- **The tag at signing:** the signing job, after any wait for approval, checks that the
+  tag is still the annotated tag the build checked, naming the commit being signed.
+- **The approved settings:** `release:check` compares the built manifest's add-on ID and
+  declaration with the repository variables, given to it separately from the build, and
+  refuses any difference. A declaration must name every type for what a release
+  transmits: the page's address (`browsingActivity`), the media and tags read from it
+  (`websiteContent`) and the instance token (`authenticationInfo`). `none` is refused.
+  Which types to declare stays the maintainer's privacy decision; this sets its minimum
+  from the code.
+- **Version:** each of the three numbers follows Mozilla's rules as well: no leading
+  zero, at most nine digits.

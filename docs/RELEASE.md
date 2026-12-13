@@ -2,7 +2,7 @@
 
 **Purpose:** How a signed release of the extension is prepared, signed and recorded.
 **Owner:** Planner
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Update when:** The version scheme, the signing workflow or Mozilla's requirements change.
 
 Releases are signed on Mozilla's unlisted channel by `.github/workflows/release.yaml`,
@@ -26,20 +26,34 @@ add-on that has declared its data collection must declare it in every later vers
    ```
 
 2. **Decide the data collection declaration**, a privacy decision. Mozilla refuses to sign
-   a new add-on without one. Its types are listed in addons-linter's schema; the
-   extension sends to the instance you configure the pages' addresses and sources
-   (`browsingActivity`), the images and tags it reads from them (`websiteContent`), and
-   your instance credentials (`authenticationInfo`), and nothing to anyone else.
-   Record the decision in DECISIONS, and set the comma-separated types as the
-   repository variable `SZ_DATA_COLLECTION`, for example
-   `browsingActivity,websiteContent,authenticationInfo`. Declaring `none` is accepted by
-   the check too, but says that nothing personal leaves the browser.
-3. **Create the signing credentials** in your addons.mozilla.org account (Developer Hub,
+   a new add-on without one. Its types are listed in addons-linter's schema. The
+   extension sends, to the instance you configure and to no one else, the pages'
+   addresses and sources (`browsingActivity`), the images and tags it reads from them
+   (`websiteContent`), and your instance token (`authenticationInfo`): the declaration
+   must name at least these three, and `none` is refused. Record the decision in
+   DECISIONS, and set the comma-separated types as the repository variable
+   `SZ_DATA_COLLECTION`, for example `browsingActivity,websiteContent,authenticationInfo`.
+   The workflow signs only a build whose ID and declaration are exactly these two
+   variables.
+3. **Create the environment `release`** (Settings, Environments, New environment). Add
+   yourself as a required reviewer, so that nothing is signed until you approve the run.
+   Under deployment branches and tags, choose selected branches and tags, and add only
+   the tag rule `v*`.
+4. **Create the signing credentials** in your addons.mozilla.org account (Developer Hub,
    Manage API Keys), and set them as the secrets `AMO_API_KEY` (the JWT issuer) and
-   `AMO_API_SECRET` (the JWT secret) of the repository's environment `release`
-   (Settings, Environments; the first release creates it if it is missing). Add yourself
-   there as a required reviewer, so that nothing is signed until you approve the run.
-   They never go into the repository, a file or a shell history.
+   `AMO_API_SECRET` (the JWT secret) of the environment `release`, never of the
+   repository: any workflow of the repository could read a repository secret, outside
+   the environment's approval. They never go into the repository, a file or a shell
+   history.
+5. **Protect the release tags.** In the repository's settings (Rules, Rulesets, New
+   ruleset, New tag ruleset): name `Release tags`, enforcement `Active`, no bypass list,
+   target tags by the pattern `v*`, and the rules *Restrict updates* and *Restrict
+   deletions*.
+
+The workflow's first job checks steps 3 to 5 at every release. It refuses to build if
+the environment does not require a reviewer or admits anything but `v*` tags, if either
+credential is a repository secret, or if no active ruleset forbids moving and deleting
+release tags.
 
 <a id="each"></a>
 
@@ -51,25 +65,28 @@ add-on that has declared its data collection must declare it in every later vers
 2. **Version.** Set `version` in `package.json` (semantic, `MAJOR.MINOR.PATCH`), date the
    release's section in `CHANGELOG.md`, and commit and push both.
 3. **Tag**, as the maintainer, on that commit; it must be annotated, or the workflow
-   refuses it, and it must not be moved once pushed: the workflow refuses a tag that no
-   longer names the commit it started for.
+   refuses it. The ruleset keeps it from being moved or deleted once pushed, and the
+   workflow refuses a tag that no longer names the commit it started for.
 
    ```sh
    git tag -a v1.0.0 -m "Nekomaru Importer 1.0.0" <commit>
    git push origin v1.0.0
    ```
 
-4. **Sign.** The workflow has two jobs, so that no code run while building can reach the
-   credentials. The first stops if a setting is missing; then it lints, tests and builds
-   with the ID and the declaration, checks with `release:check` that the build is this
-   release (its version is `package.json`'s and the tag's, its ID and declaration are
-   present and valid, and it needs Firefox 140, 142 on Android), and runs `web-ext lint`.
-   The second, in the environment `release`, waits for your approval if you set one,
-   stops if a credential is missing, installs the locked dependencies without running
-   their scripts, checks the built release again, and signs it, uploading the commit's
-   source with it: the build is minified, and Mozilla's reviewers rebuild from source
-   ([DEVELOPMENT](DEVELOPMENT.md) gives the steps). The signed `.xpi` is the run's
-   artifact, kept 90 days.
+4. **Sign.** The workflow has three jobs. The first checks the protections above. The
+   second, with no secret, so that no code run while building can reach the
+   credentials, stops if a setting is missing, then lints, tests and builds with the ID
+   and the declaration. It checks with `release:check` that the build is the approved
+   release: its ID and declaration exactly the two variables, a declaration naming the
+   three types above, Firefox 140 (142 on Android), and a version that is
+   `package.json`'s and the tag's, within Mozilla's rules. It then runs `web-ext lint`.
+   The third, in the environment `release`, waits for your approval. It then stops if a
+   credential is missing, installs the locked dependencies without running their
+   scripts, and checks the built release again against the variables. Just before
+   signing, it checks that the tag is still the one the build checked. It signs the
+   build and uploads the commit's source with it: the build is minified, and Mozilla's
+   reviewers rebuild from source ([DEVELOPMENT](DEVELOPMENT.md) gives the steps). The
+   signed `.xpi` is the run's artifact, kept 90 days.
    - Mozilla signs a version once. If the run timed out waiting for Mozilla's approval,
      the version stays on addons.mozilla.org and is signed there later: download it from
      the Developer Hub instead of running again. If Mozilla rejected it, release the next
@@ -84,7 +101,9 @@ add-on that has declared its data collection must declare it in every later vers
 
 ## Known limits
 
-- The workflow has been checked with actionlint, its settings check run locally, and a
-  release build checked and installed as a temporary add-on in Firefox 161; signing
-  itself, and the fetch of the annotated tag, first run with the first release tag
-  (T-017).
+- The workflow has been checked with actionlint; its settings, tag and release checks
+  run locally, the protection checks on examples of GitHub's documented answers rather
+  than on this repository's settings; and a release build checked and installed as a
+  temporary add-on in Firefox 161. Signing itself, the protection checks against the
+  real settings, and the fetch of the annotated tag first run with the first release
+  tag (T-017).

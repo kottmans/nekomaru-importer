@@ -45,8 +45,9 @@ filesystem.
 | `pnpm pretty` | prettier `--write` over the repository; documentation is excluded by `.prettierignore` |
 
 A build without `SZ_GECKO_ID` has no add-on ID and version `0.0.0`. A release build
-sets `SZ_GECKO_ID` and `SZ_DATA_COLLECTION`, and `pnpm release:check` checks it; only the
-release workflow signs ([RELEASE](RELEASE.md)). Never use upstream's IDs.
+sets `SZ_GECKO_ID` and `SZ_DATA_COLLECTION`, and `pnpm release:check --expect-id <ID>
+--expect-data <types>` checks it against the approved values; only the release workflow
+signs ([RELEASE](RELEASE.md)). Never use upstream's IDs.
 
 To rebuild a signed release from its source, as Mozilla's reviewers do: Node.js 24 and
 pnpm 12, `pnpm install --frozen-lockfile`, then `pnpm build` with `SZ_GECKO_ID` and
