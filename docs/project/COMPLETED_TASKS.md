@@ -2006,7 +2006,7 @@ each is corrected.
 are resolved. T-017-F002 stays open as a Medium, accepted under the review cap: the
 administrator's check before tagging tested the ruleset's name, enforcement and bypass
 count, not that the same ruleset covers release tags with both restrictions, and the tag
-command ran whatever it printed. Its follow-up is [T-018](TASKS.md#t-018).
+command ran whatever it printed. Its follow-up is [T-018](#t-018).
 
 <a id="t-018"></a>
 
