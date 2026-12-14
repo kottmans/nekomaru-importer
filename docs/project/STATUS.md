@@ -3,7 +3,7 @@
 **Current phase:** Phase 4 — Operation history and import improvements (DEC-008): exit criteria met and pushed on 2026-12-11 (`81c82de`, CI passing); Phase 2 complete; Phase 5 follows
 **Overall state:** Phase 2 complete in the repository: the missing feedback is reproduced (T-005) and fixed (T-010, T-011), verified in Firefox, and the combined review approved every task with no open blocking finding (T-006-F002 verified); pushed up to `51dfe58` on 2026-12-10, CI passing
 **Last updated:** 2026-12-13
-**Last verified against repository:** 2026-12-11 (`origin/main` at `4538b42`; CI failed on a test that restarted before its history was written, fixed locally in `8612a41`, not pushed)
+**Last verified against repository:** 2026-12-13 (`origin/main` at `4733a45`; CI passing, the earlier failure fixed by `8612a41`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -21,15 +21,15 @@ Nothing; the next steps follow.
 
 - [T-018](COMPLETED_TASKS.md#t-018) — the administrator's check before tagging names the
   protecting ruleset by ID and requires an empty bypass list, and the tag is made only
-  after it passes; approved in round 2 ([record](reviews/T-018.md)). Committed locally,
-  not pushed.
+  after it passes; approved in round 2 ([record](reviews/T-018.md)). Pushed with the
+  maintainer's approval (`4733a45`).
 - [T-017](COMPLETED_TASKS.md#t-017) — the signed release prepared, up to the maintainer's
   add-on ID, data collection declaration, credentials and repository settings
   ([RELEASE](../RELEASE.md)): credentials only in the environment `release`, the
   repository's protections and the tag checked before signing, and the build compared
   whole with the approved ID and declaration; approved in round 3, the final pass
   ([record](reviews/T-017.md)), with one Medium accepted and followed up by T-018.
-  Committed locally, not pushed.
+  Pushed with the maintainer's approval (`4733a45`).
 - [T-001](COMPLETED_TASKS.md#t-001) — documentation convention adopted and fork baseline
   recorded; independent review approved on round 2 ([record](reviews/T-001.md)).
 - [T-002](COMPLETED_TASKS.md#t-002) — baseline recorded: lint, build and `web-ext lint`
@@ -102,8 +102,8 @@ Nothing; the next steps follow.
 
 ## Next
 
-1. The maintainer's approval to push, with nekomaru's Phase 5 preparation.
-2. Phase 5: the add-on ID (the maintainer's), versioning and a signed unlisted build.
+1. Phase 5, planned after nekomaru's first deployment: the
+   add-on ID (the maintainer's), versioning and a signed unlisted build.
 
 ## Current risks
 
